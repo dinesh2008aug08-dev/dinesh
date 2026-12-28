@@ -6,7 +6,7 @@
   const GAME_HEIGHT = 640;
   const CENTER_X = GAME_WIDTH / 2;
   const CENTER_Y = GAME_HEIGHT / 2;
-  const MAX_DELTA = 0.05; // Clamp delta time to 50ms for stability
+  const MAX_DELTA = 0.05;
   const SYMMETRY_SEGMENTS = 12;
 
   const canvas = document.getElementById("gameCanvas");
@@ -23,10 +23,13 @@
     energy: 0,
     pointer: {
       x: CENTER_X,
-      y: CENTER_Y,
+      y: CENTER_Y + 40,
       active: false,
     },
-    particles: [],
+    motes: [],
+    shards: [],
+    heatSources: [],
+    embers: [],
   };
 
   /**
@@ -41,20 +44,46 @@
   }
 
   /**
-   * Seed subtle background ambient particles.
+   * Seed ambient dust motes, glowing symmetry shards, and hidden heat sources.
    */
-  function initParticles(count = 48) {
-    state.particles = Array.from({ length: count }, (_, i) => {
-      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
-      const radius = 60 + Math.random() * 340;
+  function initWorld() {
+    // Floating dust motes drifting through the stained-glass beams
+    state.motes = Array.from({ length: 65 }, () => ({
+      x: Math.random() * GAME_WIDTH,
+      y: Math.random() * GAME_HEIGHT,
+      r: 0.8 + Math.random() * 2.0,
+      vx: -6 + Math.random() * 12,
+      vy: -8 - Math.random() * 10,
+      alpha: 0.15 + Math.random() * 0.45,
+      phase: Math.random() * Math.PI * 2,
+      hue: Math.random() > 0.5 ? 195 : 285,
+    }));
+
+    // Floating crystalline symmetry shards arranged around the sanctum
+    state.shards = Array.from({ length: 8 }, (_, i) => {
+      const angle = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const rx = 250;
+      const ry = 148;
       return {
+        baseX: CENTER_X + Math.cos(angle) * rx,
+        baseY: CENTER_Y + 48 + Math.sin(angle) * ry,
+        size: 16 + (i % 2) * 6,
+        phase: i * 0.85,
         angle,
-        radius,
-        speed: 0.08 + Math.random() * 0.18,
-        size: 1.2 + Math.random() * 2.2,
-        hue: (i * 23) % 360,
+        hue: [190, 275, 42, 320, 175, 255, 28, 210][i],
       };
     });
+
+    // Hidden heat sources tucked into the ancient chamber
+    state.heatSources = [
+      { x: 185, y: 470, radius: 95, reveal: 0, baseIntensity: 0.92, label: "West Brazier" },
+      { x: 775, y: 475, radius: 95, reveal: 0, baseIntensity: 0.88, label: "East Vent" },
+      { x: 318, y: 270, radius: 82, reveal: 0, baseIntensity: 0.78, label: "Left Alcove" },
+      { x: 642, y: 268, radius: 82, reveal: 0, baseIntensity: 0.8, label: "Right Alcove" },
+      { x: CENTER_X, y: 515, radius: 105, reveal: 0, baseIntensity: 1.0, label: "Core Conduit" },
+    ];
+
+    state.embers = [];
   }
 
   /**
@@ -75,41 +104,279 @@
   function update(dt) {
     state.time += dt;
 
-    for (const p of state.particles) {
-      p.angle += p.speed * dt;
+    // Drift dust motes
+    for (const m of state.motes) {
+      m.x += m.vx * dt + Math.sin(state.time * 0.8 + m.phase) * 5 * dt;
+      m.y += m.vy * dt;
+      if (m.y < -10) {
+        m.y = GAME_HEIGHT + 10;
+        m.x = Math.random() * GAME_WIDTH;
+      }
+      if (m.x < -10) m.x = GAME_WIDTH + 10;
+      if (m.x > GAME_WIDTH + 10) m.x = -10;
     }
 
-    // Simulated bolometer energy readout based on pointer distance from center
-    const dx = state.pointer.x - CENTER_X;
-    const dy = state.pointer.y - CENTER_Y;
-    const distNorm = Math.min(Math.hypot(dx, dy) / (GAME_HEIGHT * 0.48), 1);
-    const wave = 0.5 + 0.5 * Math.sin(state.time * 2.4);
-    const targetEnergy = (1 - distNorm * 0.75) * (0.65 + 0.35 * wave) * 100;
-    state.energy += (targetEnergy - state.energy) * Math.min(dt * 8, 1);
+    // Update hidden heat source reveal & spawn subtle rising embers
+    let peakSignal = 0;
+    for (const src of state.heatSources) {
+      const dist = state.pointer.active
+        ? Math.hypot(state.pointer.x - src.x, state.pointer.y - src.y)
+        : 9999;
+
+      const proximity = Math.max(0, 1 - dist / (src.radius * 1.65));
+      const targetReveal = Math.pow(proximity, 1.35);
+      src.reveal += (targetReveal - src.reveal) * Math.min(dt * 6, 1);
+
+      const signal = proximity * src.baseIntensity;
+      if (signal > peakSignal) peakSignal = signal;
+
+      // Occasional ambient ember even when hidden; more when revealed
+      const spawnChance = (0.015 + src.reveal * 0.14) * dt * 60;
+      if (Math.random() < spawnChance) {
+        state.embers.push({
+          x: src.x + (Math.random() - 0.5) * 32,
+          y: src.y + (Math.random() - 0.5) * 16,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -24 - Math.random() * 44,
+          life: 1,
+          decay: 0.45 + Math.random() * 0.55,
+          r: 1.2 + Math.random() * (1.8 + src.reveal * 2),
+          hue: 22 + Math.random() * 28,
+        });
+      }
+    }
+
+    // Update embers
+    for (let i = state.embers.length - 1; i >= 0; i--) {
+      const e = state.embers[i];
+      e.x += e.vx * dt + Math.sin(state.time * 4 + i) * 10 * dt;
+      e.y += e.vy * dt;
+      e.life -= e.decay * dt;
+      if (e.life <= 0) state.embers.splice(i, 1);
+    }
+
+    // Bolometer energy readout blends ambient chamber pulse + nearest hidden heat source
+    const ambient = 14 + 6 * Math.sin(state.time * 1.6);
+    const targetEnergy = ambient + peakSignal * 80;
+    state.energy += (targetEnergy - state.energy) * Math.min(dt * 7, 1);
   }
 
   /**
-   * Draw the radial bolometer background grid.
+   * Draw the dark stone chamber background and vaulted walls.
    */
-  function drawGrid() {
-    ctx.save();
-    ctx.translate(CENTER_X, CENTER_Y);
+  function drawChamberBackdrop() {
+    const bg = ctx.createRadialGradient(
+      CENTER_X,
+      195,
+      40,
+      CENTER_X,
+      CENTER_Y,
+      GAME_WIDTH * 0.72
+    );
+    bg.addColorStop(0, "#1c1738");
+    bg.addColorStop(0.45, "#0d0d20");
+    bg.addColorStop(1, "#04040a");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    // Concentric rings
-    ctx.strokeStyle = "rgba(130, 155, 255, 0.1)";
+    // Recessed rear wall arch
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(140, 420);
+    ctx.lineTo(140, 175);
+    ctx.quadraticCurveTo(CENTER_X, -25, 820, 175);
+    ctx.lineTo(820, 420);
+    ctx.closePath();
+    const wallGrad = ctx.createLinearGradient(0, 40, 0, 420);
+    wallGrad.addColorStop(0, "#191532");
+    wallGrad.addColorStop(1, "#0b0a18");
+    ctx.fillStyle = wallGrad;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(138, 128, 195, 0.16)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Subtle stone masonry courses on the rear wall
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.03)";
     ctx.lineWidth = 1;
-    for (let r = 60; r <= 300; r += 60) {
+    for (let y = 90; y < 420; y += 34) {
+      ctx.beginPath();
+      ctx.moveTo(140, y);
+      ctx.lineTo(820, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Draw a stained-glass rose window with gothic tracery and jewel-toned petals.
+   */
+  function drawRoseWindow(cx, cy, radius, petals, timeOffset = 0, intensity = 1) {
+    const t = state.time * 0.12 + timeOffset;
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Outer ambient glow
+    const halo = ctx.createRadialGradient(0, 0, radius * 0.25, 0, 0, radius * 1.65);
+    halo.addColorStop(0, `rgba(125, 110, 255, ${0.28 * intensity})`);
+    halo.addColorStop(0.55, `rgba(72, 165, 255, ${0.12 * intensity})`);
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Deep obsidian window backing
+    ctx.fillStyle = "#080716";
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jewel-toned stained glass petals
+    const palette = ["#38bdf8", "#a855f7", "#f59e0b", "#ec4899", "#2dd4bf", "#6366f1"];
+    for (let i = 0; i < petals; i++) {
+      const a0 = (i / petals) * Math.PI * 2 + t * 0.25;
+      const a1 = ((i + 0.86) / petals) * Math.PI * 2 + t * 0.25;
+      const color = palette[i % palette.length];
+
+      ctx.save();
+      ctx.globalAlpha = (0.52 + 0.14 * Math.sin(state.time * 1.4 + i)) * intensity;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, radius * 0.9, a0, a1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Inner lancet diamond
+      const mid = (a0 + a1) / 2;
+      ctx.save();
+      ctx.rotate(mid);
+      ctx.fillStyle = palette[(i + 2) % palette.length];
+      ctx.globalAlpha = 0.72 * intensity;
+      ctx.beginPath();
+      ctx.moveTo(radius * 0.22, 0);
+      ctx.lineTo(radius * 0.56, -radius * 0.09);
+      ctx.lineTo(radius * 0.78, 0);
+      ctx.lineTo(radius * 0.56, radius * 0.09);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Gothic lead tracery rings
+    ctx.strokeStyle = "#161327";
+    ctx.lineWidth = Math.max(2, radius * 0.035);
+    for (const frac of [0.96, 0.72, 0.42, 0.16]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * frac, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Stone bezel highlight
+    ctx.strokeStyle = "rgba(180, 175, 235, 0.32)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Central luminous oculus
+    const core = ctx.createRadialGradient(0, 0, 1, 0, 0, radius * 0.18);
+    core.addColorStop(0, "rgba(255, 248, 220, 0.95)");
+    core.addColorStop(0.5, "rgba(251, 191, 36, 0.55)");
+    core.addColorStop(1, "rgba(168, 85, 247, 0)");
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
+   * Draw volumetric light shafts falling from the rose windows.
+   */
+  function drawLightShafts() {
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+
+    const shafts = [
+      { topX: CENTER_X, topW: 115, botX: CENTER_X, botW: 360, topY: 165, color: "rgba(130, 120, 255, 0.10)" },
+      { topX: 250, topW: 48, botX: 330, botW: 170, topY: 215, color: "rgba(56, 189, 248, 0.08)" },
+      { topX: 710, topW: 48, botX: 630, botW: 170, topY: 215, color: "rgba(244, 114, 182, 0.08)" },
+    ];
+
+    for (const s of shafts) {
+      const grad = ctx.createLinearGradient(s.topX, s.topY, s.botX, GAME_HEIGHT);
+      grad.addColorStop(0, s.color);
+      grad.addColorStop(0.75, s.color.replace(/0\.\d+\)$/, "0.02)"));
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+
+      ctx.beginPath();
+      ctx.moveTo(s.topX - s.topW / 2, s.topY);
+      ctx.lineTo(s.topX + s.topW / 2, s.topY);
+      ctx.lineTo(s.botX + s.botW / 2, GAME_HEIGHT);
+      ctx.lineTo(s.botX - s.botW / 2, GAME_HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Draw ancient floor perspective and inlaid bolometer rune circle.
+   */
+  function drawFloor() {
+    ctx.save();
+
+    // Stone floor plane
+    const floorGrad = ctx.createLinearGradient(0, 395, 0, GAME_HEIGHT);
+    floorGrad.addColorStop(0, "#121024");
+    floorGrad.addColorStop(0.5, "#0b0a18");
+    floorGrad.addColorStop(1, "#05050c");
+    ctx.fillStyle = floorGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 405);
+    ctx.lineTo(GAME_WIDTH, 405);
+    ctx.lineTo(GAME_WIDTH, GAME_HEIGHT);
+    ctx.lineTo(0, GAME_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle perspective tile lines
+    ctx.strokeStyle = "rgba(150, 145, 220, 0.07)";
+    ctx.lineWidth = 1;
+    for (let i = -5; i <= 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(CENTER_X + i * 75, 405);
+      ctx.lineTo(CENTER_X + i * 165, GAME_HEIGHT);
+      ctx.stroke();
+    }
+
+    // Carved ancient elliptical rune circle on the chamber floor
+    ctx.translate(CENTER_X, 500);
+    ctx.scale(1, 0.36);
+
+    for (const r of [110, 185, 265, 320]) {
+      ctx.strokeStyle = r === 185 ? "rgba(103, 232, 249, 0.28)" : "rgba(167, 139, 250, 0.16)";
+      ctx.lineWidth = r === 185 ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Radial spokes
     for (let i = 0; i < SYMMETRY_SEGMENTS; i++) {
       const a = (i / SYMMETRY_SEGMENTS) * Math.PI * 2;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
+      ctx.moveTo(Math.cos(a) * 110, Math.sin(a) * 110);
       ctx.lineTo(Math.cos(a) * 320, Math.sin(a) * 320);
+      ctx.strokeStyle = "rgba(167, 139, 250, 0.12)";
+      ctx.lineWidth = 1.5;
       ctx.stroke();
     }
 
@@ -117,31 +384,177 @@
   }
 
   /**
-   * Draw the kaleidoscopic rotating prism core.
+   * Draw flanking ancient carved stone pillars framing the chamber.
    */
-  function drawKaleidoscope() {
+  function drawPillars() {
+    const pillarDefs = [
+      { x: 64, w: 66, side: "left" },
+      { x: 184, w: 34, side: "left" },
+      { x: GAME_WIDTH - 130, w: 66, side: "right" },
+      { x: GAME_WIDTH - 218, w: 34, side: "right" },
+    ];
+
+    for (const p of pillarDefs) {
+      const grad = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+      if (p.side === "left") {
+        grad.addColorStop(0, "#05040c");
+        grad.addColorStop(0.75, "#151226");
+        grad.addColorStop(1, "#2f2a52");
+      } else {
+        grad.addColorStop(0, "#2f2a52");
+        grad.addColorStop(0.25, "#151226");
+        grad.addColorStop(1, "#05040c");
+      }
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(p.x, 0, p.w, GAME_HEIGHT);
+
+      // Pillar capital & plinth bands
+      ctx.fillStyle = "rgba(190, 180, 255, 0.12)";
+      ctx.fillRect(p.x - 4, 86, p.w + 8, 12);
+      ctx.fillRect(p.x - 5, 405, p.w + 10, 14);
+    }
+  }
+
+  /**
+   * Draw hidden heat sources (subtle shimmer when hidden, blooming ember rings when detected).
+   */
+  function drawHeatSources() {
+    for (const src of state.heatSources) {
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.1 + src.x * 0.02);
+      const baseAlpha = 0.07 + 0.04 * pulse;
+      const alpha = baseAlpha + src.reveal * 0.65;
+      const r = 30 + src.reveal * 58 + pulse * 8;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+
+      const grad = ctx.createRadialGradient(src.x, src.y, 2, src.x, src.y, r);
+      grad.addColorStop(0, `rgba(255, 224, 150, ${Math.min(alpha, 0.9)})`);
+      grad.addColorStop(0.4, `rgba(255, 108, 48, ${alpha * 0.55})`);
+      grad.addColorStop(1, "rgba(180, 25, 20, 0)");
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(src.x, src.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Thermal ripple rings when revealed by the bolometer reticle
+      if (src.reveal > 0.08) {
+        ctx.strokeStyle = `rgba(255, 175, 95, ${src.reveal * 0.65})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(src.x, src.y, 22 + src.reveal * 34 + pulse * 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Draw glowing floating symmetry shards around the chamber.
+   */
+  function drawShards() {
+    for (const s of state.shards) {
+      const bob = Math.sin(state.time * 1.6 + s.phase) * 9;
+      const x = s.baseX;
+      const y = s.baseY + bob;
+      const tilt = Math.sin(state.time * 0.9 + s.phase) * 0.18;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+
+      // Soft outer halo
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, s.size * 2.1);
+      glow.addColorStop(0, `hsla(${s.hue}, 95%, 72%, 0.42)`);
+      glow.addColorStop(1, `hsla(${s.hue}, 95%, 60%, 0)`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.size * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Faceted crystal body
+      const w = s.size * 0.58;
+      const h = s.size * 1.35;
+      ctx.fillStyle = `hsla(${s.hue}, 88%, 68%, 0.72)`;
+      ctx.strokeStyle = `hsla(${s.hue}, 100%, 88%, 0.95)`;
+      ctx.lineWidth = 1.4;
+
+      ctx.beginPath();
+      ctx.moveTo(0, -h);
+      ctx.lineTo(w, 0);
+      ctx.lineTo(0, h);
+      ctx.lineTo(-w, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner bright facet
+      ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+      ctx.beginPath();
+      ctx.moveTo(0, -h);
+      ctx.lineTo(w * 0.35, -h * 0.05);
+      ctx.lineTo(0, h * 0.65);
+      ctx.lineTo(-w * 0.65, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Draw floating dust motes and warm embers.
+   */
+  function drawMotesAndEmbers() {
+    ctx.save();
+    for (const m of state.motes) {
+      ctx.fillStyle = `hsla(${m.hue}, 90%, 80%, ${m.alpha})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalCompositeOperation = "screen";
+    for (const e of state.embers) {
+      ctx.fillStyle = `hsla(${e.hue}, 100%, 66%, ${e.life})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Draw the central kaleidoscopic bolometer lens hovering above the rune circle.
+   */
+  function drawBolometerLens() {
     const t = state.time;
-    const baseHue = (t * 28) % 360;
+    const baseHue = (t * 24) % 360;
 
     ctx.save();
-    ctx.translate(CENTER_X, CENTER_Y);
+    ctx.translate(CENTER_X, CENTER_Y + 48);
 
     for (let i = 0; i < SYMMETRY_SEGMENTS; i++) {
       ctx.save();
-      ctx.rotate((i / SYMMETRY_SEGMENTS) * Math.PI * 2 + t * 0.18);
+      ctx.rotate((i / SYMMETRY_SEGMENTS) * Math.PI * 2 + t * 0.16);
 
-      const pulse = 1 + 0.12 * Math.sin(t * 2.2 + i * 0.5);
+      const pulse = 1 + 0.1 * Math.sin(t * 2.2 + i * 0.5);
       const hue = (baseHue + i * (360 / SYMMETRY_SEGMENTS)) % 360;
 
-      ctx.fillStyle = `hsla(${hue}, 85%, 64%, 0.16)`;
-      ctx.strokeStyle = `hsla(${hue}, 95%, 72%, 0.65)`;
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = `hsla(${hue}, 85%, 65%, 0.14)`;
+      ctx.strokeStyle = `hsla(${hue}, 95%, 76%, 0.58)`;
+      ctx.lineWidth = 1.25;
 
       ctx.beginPath();
-      ctx.moveTo(18, 0);
-      ctx.lineTo(95 * pulse, -22 * pulse);
-      ctx.lineTo(155 * pulse, 0);
-      ctx.lineTo(95 * pulse, 22 * pulse);
+      ctx.moveTo(14, 0);
+      ctx.lineTo(54 * pulse, -13 * pulse);
+      ctx.lineTo(86 * pulse, 0);
+      ctx.lineTo(54 * pulse, 13 * pulse);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -149,34 +562,16 @@
       ctx.restore();
     }
 
-    // Central aperture core
-    const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 34);
+    // Glowing aperture core
+    const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
     coreGrad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-    coreGrad.addColorStop(0.45, `hsla(${(baseHue + 180) % 360}, 95%, 70%, 0.65)`);
+    coreGrad.addColorStop(0.45, `hsla(${(baseHue + 180) % 360}, 95%, 72%, 0.65)`);
     coreGrad.addColorStop(1, "rgba(103, 232, 249, 0)");
-
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, 34, 0, Math.PI * 2);
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.restore();
-  }
-
-  /**
-   * Draw orbiting ambient particles.
-   */
-  function drawParticles() {
-    ctx.save();
-    ctx.translate(CENTER_X, CENTER_Y);
-    for (const p of state.particles) {
-      const x = Math.cos(p.angle) * p.radius;
-      const y = Math.sin(p.angle) * p.radius;
-      ctx.fillStyle = `hsla(${(p.hue + state.time * 20) % 360}, 90%, 75%, 0.45)`;
-      ctx.beginPath();
-      ctx.arc(x, y, p.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
   }
 
@@ -189,22 +584,28 @@
     const { x, y } = state.pointer;
     ctx.save();
     ctx.translate(x, y);
-    ctx.strokeStyle = "rgba(103, 232, 249, 0.85)";
-    ctx.lineWidth = 1.5;
 
+    const energyNorm = Math.min(state.energy / 100, 1);
+    const ringColor =
+      energyNorm > 0.55
+        ? "rgba(255, 190, 95, 0.92)"
+        : "rgba(103, 232, 249, 0.85)";
+
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.arc(0, 0, 18 + energyNorm * 8, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.moveTo(-22, 0);
-    ctx.lineTo(-8, 0);
-    ctx.moveTo(8, 0);
-    ctx.lineTo(22, 0);
-    ctx.moveTo(0, -22);
-    ctx.lineTo(0, -8);
-    ctx.moveTo(0, 8);
-    ctx.lineTo(0, 22);
+    ctx.moveTo(-26, 0);
+    ctx.lineTo(-10, 0);
+    ctx.moveTo(10, 0);
+    ctx.lineTo(26, 0);
+    ctx.moveTo(0, -26);
+    ctx.lineTo(0, -10);
+    ctx.moveTo(0, 10);
+    ctx.lineTo(0, 26);
     ctx.stroke();
 
     ctx.restore();
@@ -214,23 +615,17 @@
    * Render a single frame.
    */
   function render() {
-    // Deep space background with subtle vignette
-    const bg = ctx.createRadialGradient(
-      CENTER_X,
-      CENTER_Y,
-      40,
-      CENTER_X,
-      CENTER_Y,
-      GAME_WIDTH * 0.62
-    );
-    bg.addColorStop(0, "#111633");
-    bg.addColorStop(1, "#05060e");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-
-    drawGrid();
-    drawParticles();
-    drawKaleidoscope();
+    drawChamberBackdrop();
+    drawRoseWindow(CENTER_X, 175, 108, 12, 0, 1);
+    drawRoseWindow(250, 222, 46, 8, 1.4, 0.78);
+    drawRoseWindow(710, 222, 46, 8, 2.8, 0.78);
+    drawLightShafts();
+    drawFloor();
+    drawPillars();
+    drawHeatSources();
+    drawBolometerLens();
+    drawShards();
+    drawMotesAndEmbers();
     drawReticle();
 
     // Update HUD readouts
@@ -278,6 +673,6 @@
 
   // Boot
   configureCanvas();
-  initParticles();
+  initWorld();
   requestAnimationFrame(loop);
 })();
