@@ -29,12 +29,75 @@
       <canvas id="gameCanvas" width="960" height="640" aria-label="Kaleido Bolometer game canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>
+
+      <div class="menu-overlay" id="menuOverlay" role="dialog" aria-modal="true" aria-label="Kaleido Bolometer Main Menu">
+        <div class="stained-glass-frame">
+          <!-- Main Menu View -->
+          <section class="menu-panel" id="mainMenuPanel">
+            <p class="eyebrow">Sanctum of Radiant Symmetry</p>
+            <h2 class="menu-title">Kaleido Bolometer</h2>
+            <p class="menu-subtitle">Selected Chamber: <span id="selectedLevelLabel">I. Rose Nave</span></p>
+
+            <nav class="menu-buttons" aria-label="Main menu actions">
+              <button class="glass-btn primary" id="startGameBtn" type="button">Start Game</button>
+              <button class="glass-btn" id="instructionsBtn" type="button">Instructions</button>
+              <button class="glass-btn" id="levelSelectBtn" type="button">Level Selection</button>
+              <button class="glass-btn danger" id="exitBtn" type="button">Exit</button>
+            </nav>
+          </section>
+
+          <!-- Instructions View -->
+          <section class="menu-panel hidden" id="instructionsPanel">
+            <h3 class="panel-title">Instructions</h3>
+            <ul class="instruction-list">
+              <li>Move your pointer across the dark chamber to sweep the bolometer aperture.</li>
+              <li>Listen and watch for faint ember wisps near pillars, alcoves, and floor runes.</li>
+              <li>Hover close to hidden heat sources to bloom their thermal signature and raise <strong>ENERGY</strong>.</li>
+              <li>Press <kbd>Space</kbd> to pause or resume the simulation.</li>
+              <li>Press <kbd>Esc</kbd> during play to return to this menu.</li>
+            </ul>
+            <button class="glass-btn" id="instructionsBackBtn" type="button">Back to Menu</button>
+          </section>
+
+          <!-- Level Selection View -->
+          <section class="menu-panel hidden" id="levelSelectPanel">
+            <h3 class="panel-title">Level Selection</h3>
+            <div class="level-grid">
+              <button class="level-card active" data-level="0" type="button">
+                <span class="level-roman">I</span>
+                <span class="level-name">Rose Nave</span>
+                <span class="level-meta">5 Heat Sources</span>
+              </button>
+              <button class="level-card" data-level="1" type="button">
+                <span class="level-roman">II</span>
+                <span class="level-name">Prism Vault</span>
+                <span class="level-meta">6 Heat Sources</span>
+              </button>
+              <button class="level-card" data-level="2" type="button">
+                <span class="level-roman">III</span>
+                <span class="level-name">Ember Sanctum</span>
+                <span class="level-meta">7 Heat Sources</span>
+              </button>
+            </div>
+            <button class="glass-btn" id="levelSelectBackBtn" type="button">Back to Menu</button>
+          </section>
+
+          <!-- Exit View -->
+          <section class="menu-panel hidden" id="exitPanel">
+            <h3 class="panel-title">Chamber Sealed</h3>
+            <p class="menu-subtitle">The bolometer aperture has dimmed. Close this tab when ready, or re-enter the sanctum below.</p>
+            <button class="glass-btn primary" id="returnToMenuBtn" type="button">Return to Menu</button>
+          </section>
+        </div>
+      </div>
     </main>
 
     <footer class="controls">
       <span>Move pointer to steer the bolometer aperture</span>
       <span class="sep">•</span>
-      <span>Press <kbd>Space</kbd> to pause/resume</span>
+      <span><kbd>Space</kbd> pause/resume</span>
+      <span class="sep">•</span>
+      <span><kbd>Esc</kbd> menu</span>
     </footer>
   </div>
 

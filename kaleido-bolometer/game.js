@@ -14,8 +14,25 @@
   const energyEl = document.getElementById("energyValue");
   const fpsEl = document.getElementById("fpsValue");
 
+  // Menu elements
+  const menuOverlay = document.getElementById("menuOverlay");
+  const mainMenuPanel = document.getElementById("mainMenuPanel");
+  const instructionsPanel = document.getElementById("instructionsPanel");
+  const levelSelectPanel = document.getElementById("levelSelectPanel");
+  const exitPanel = document.getElementById("exitPanel");
+  const selectedLevelLabel = document.getElementById("selectedLevelLabel");
+  const levelCards = document.querySelectorAll(".level-card");
+
+  const LEVELS = [
+    { name: "I. Rose Nave", heatCount: 5 },
+    { name: "II. Prism Vault", heatCount: 6 },
+    { name: "III. Ember Sanctum", heatCount: 7 },
+  ];
+
   // Game state
   const state = {
+    mode: "menu", // "menu" | "playing"
+    levelIndex: 0,
     running: true,
     time: 0,
     lastTimestamp: 0,
@@ -31,6 +48,42 @@
     heatSources: [],
     embers: [],
   };
+
+  /**
+   * Switch which stained-glass panel is shown inside the menu overlay.
+   */
+  function showMenuPanel(panelToShow) {
+    for (const panel of [mainMenuPanel, instructionsPanel, levelSelectPanel, exitPanel]) {
+      panel.classList.toggle("hidden", panel !== panelToShow);
+    }
+  }
+
+  function openMenu() {
+    state.mode = "menu";
+    menuOverlay.classList.remove("hidden");
+    showMenuPanel(mainMenuPanel);
+  }
+
+  function startGame() {
+    state.mode = "playing";
+    state.running = true;
+    menuOverlay.classList.add("hidden");
+    initHeatSourcesForLevel(state.levelIndex);
+  }
+
+  function initHeatSourcesForLevel(levelIndex) {
+    const allSources = [
+      { x: 185, y: 470, radius: 95, reveal: 0, baseIntensity: 0.92, label: "West Brazier" },
+      { x: 775, y: 475, radius: 95, reveal: 0, baseIntensity: 0.88, label: "East Vent" },
+      { x: 318, y: 270, radius: 82, reveal: 0, baseIntensity: 0.78, label: "Left Alcove" },
+      { x: 642, y: 268, radius: 82, reveal: 0, baseIntensity: 0.8, label: "Right Alcove" },
+      { x: CENTER_X, y: 515, radius: 105, reveal: 0, baseIntensity: 1.0, label: "Core Conduit" },
+      { x: 480, y: 310, radius: 78, reveal: 0, baseIntensity: 0.85, label: "Nave Oculus" },
+      { x: 255, y: 365, radius: 80, reveal: 0, baseIntensity: 0.82, label: "Crypt Flue" },
+    ];
+    const count = LEVELS[levelIndex]?.heatCount ?? 5;
+    state.heatSources = allSources.slice(0, count).map((s) => ({ ...s }));
+  }
 
   /**
    * Configure canvas backing store for sharp HiDPI rendering
@@ -74,15 +127,7 @@
       };
     });
 
-    // Hidden heat sources tucked into the ancient chamber
-    state.heatSources = [
-      { x: 185, y: 470, radius: 95, reveal: 0, baseIntensity: 0.92, label: "West Brazier" },
-      { x: 775, y: 475, radius: 95, reveal: 0, baseIntensity: 0.88, label: "East Vent" },
-      { x: 318, y: 270, radius: 82, reveal: 0, baseIntensity: 0.78, label: "Left Alcove" },
-      { x: 642, y: 268, radius: 82, reveal: 0, baseIntensity: 0.8, label: "Right Alcove" },
-      { x: CENTER_X, y: 515, radius: 105, reveal: 0, baseIntensity: 1.0, label: "Core Conduit" },
-    ];
-
+    initHeatSourcesForLevel(state.levelIndex);
     state.embers = [];
   }
 
@@ -665,10 +710,47 @@
     state.pointer.active = false;
   });
   window.addEventListener("keydown", (event) => {
-    if (event.code === "Space") {
+    if (event.code === "Space" && state.mode === "playing") {
       event.preventDefault();
       state.running = !state.running;
+    } else if (event.code === "Escape") {
+      if (state.mode === "playing") {
+        openMenu();
+      } else {
+        showMenuPanel(mainMenuPanel);
+      }
     }
+  });
+
+  // Menu button bindings
+  document.getElementById("startGameBtn").addEventListener("click", startGame);
+  document.getElementById("instructionsBtn").addEventListener("click", () => {
+    showMenuPanel(instructionsPanel);
+  });
+  document.getElementById("instructionsBackBtn").addEventListener("click", () => {
+    showMenuPanel(mainMenuPanel);
+  });
+  document.getElementById("levelSelectBtn").addEventListener("click", () => {
+    showMenuPanel(levelSelectPanel);
+  });
+  document.getElementById("levelSelectBackBtn").addEventListener("click", () => {
+    showMenuPanel(mainMenuPanel);
+  });
+  document.getElementById("exitBtn").addEventListener("click", () => {
+    showMenuPanel(exitPanel);
+  });
+  document.getElementById("returnToMenuBtn").addEventListener("click", () => {
+    showMenuPanel(mainMenuPanel);
+  });
+
+  levelCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      const idx = Number(card.dataset.level);
+      state.levelIndex = idx;
+      selectedLevelLabel.textContent = LEVELS[idx].name;
+      levelCards.forEach((c) => c.classList.toggle("active", c === card));
+      initHeatSourcesForLevel(idx);
+    });
   });
 
   // Boot
