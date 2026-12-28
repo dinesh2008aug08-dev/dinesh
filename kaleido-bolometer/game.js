@@ -677,21 +677,22 @@
   }
 
   /**
-   * Draw hidden heat sources (subtle shimmer when hidden, blooming ember rings when detected).
+   * Draw hidden heat sources (subtle shimmer when concealed, glowing locked indicators when detected).
    */
   function drawHeatSources() {
     for (const src of state.heatSources) {
       const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.1 + src.x * 0.02);
-      const baseAlpha = 0.07 + 0.04 * pulse;
-      const alpha = baseAlpha + src.reveal * 0.65;
-      const r = 30 + src.reveal * 58 + pulse * 8;
+      const isDetected = src.reveal >= 0.85;
+      const baseAlpha = 0.035 + 0.025 * pulse; // Faint shimmer while hidden
+      const alpha = baseAlpha + src.reveal * 0.72;
+      const r = 24 + src.reveal * 64 + pulse * 7;
 
       ctx.save();
       ctx.globalCompositeOperation = "screen";
 
       const grad = ctx.createRadialGradient(src.x, src.y, 2, src.x, src.y, r);
-      grad.addColorStop(0, `rgba(255, 224, 150, ${Math.min(alpha, 0.9)})`);
-      grad.addColorStop(0.4, `rgba(255, 108, 48, ${alpha * 0.55})`);
+      grad.addColorStop(0, `rgba(255, 236, 175, ${Math.min(alpha, 0.95)})`);
+      grad.addColorStop(0.38, `rgba(255, 118, 52, ${alpha * 0.6})`);
       grad.addColorStop(1, "rgba(180, 25, 20, 0)");
 
       ctx.fillStyle = grad;
@@ -699,18 +700,60 @@
       ctx.arc(src.x, src.y, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Thermal ripple rings when revealed by the bolometer reticle
+      // Thermal ripple rings and progress arc when scanning reveals the source
       if (src.reveal > 0.08) {
-        ctx.strokeStyle = `rgba(255, 175, 95, ${src.reveal * 0.65})`;
-        ctx.lineWidth = 1.5;
+        const ringR = 24 + src.reveal * 28 + pulse * 4;
+
+        ctx.strokeStyle = isDetected
+          ? "rgba(253, 230, 138, 0.92)"
+          : `rgba(255, 175, 95, ${src.reveal * 0.75})`;
+        ctx.lineWidth = isDetected ? 2.2 : 1.5;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
-        ctx.arc(src.x, src.y, 22 + src.reveal * 34 + pulse * 5, 0, Math.PI * 2);
+        ctx.arc(src.x, src.y, ringR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
-      }
 
+        // Solid detection progress arc
+        ctx.strokeStyle = isDetected
+          ? "rgba(110, 231, 183, 0.95)"
+          : "rgba(103, 232, 249, 0.85)";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(
+          src.x,
+          src.y,
+          ringR + 6,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * Math.min(src.reveal, 1)
+        );
+        ctx.stroke();
+      }
       ctx.restore();
+
+      // Glowing visual badge once detected by the bolometer network
+      if (isDetected) {
+        const label = `● ${src.label.toUpperCase()} DETECTED`;
+        ctx.save();
+        ctx.font = "600 10px system-ui, sans-serif";
+        const tw = ctx.measureText(label).width;
+        const bx = src.x - (tw + 16) / 2;
+        const by = src.y - 72;
+
+        ctx.fillStyle = "rgba(8, 12, 26, 0.88)";
+        ctx.strokeStyle = "rgba(253, 230, 138, 0.85)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 16, 20, 999);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#fde68a";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, src.x, by + 10);
+        ctx.restore();
+      }
     }
   }
 
