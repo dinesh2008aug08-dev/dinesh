@@ -57,6 +57,11 @@
     selectedShardIndex: -1,
     lensAngleOffset: 0,
     symmetryAlignment: 0,
+    alertLevel: 0,
+    sentries: [
+      { x: CENTER_X - 24, y: 455, dir: 1, speed: 52, status: "patrol" },
+      { x: CENTER_X + 24, y: 585, dir: -1, speed: 44, status: "patrol" },
+    ],
     scanPulses: [],
     keys: new Set(),
   };
@@ -242,9 +247,37 @@
       const rotateDir = (state.keys.has("KeyE") ? 1 : 0) - (state.keys.has("KeyQ") ? 1 : 0);
       if (rotateDir !== 0) {
         if (state.selectedShardIndex >= 0 && state.shards[state.selectedShardIndex]) {
-          state.shards[state.selectedShardIndex].angle += rotateDir * 2.1 * dt;
+          const s = state.shards[state.selectedShardIndex];
+          const prevDiff = Math.abs(s.angle - s.targetAngle);
+          s.angle += rotateDir * 2.1 * dt;
+          const nextDiff = Math.abs(s.angle - s.targetAngle);
+          // Excessive/incorrect adjustment raises alert meter on Level 2
+          if (state.levelIndex === 1 && nextDiff > prevDiff) {
+            state.alertLevel = Math.min(100, state.alertLevel + 32 * dt);
+          }
         } else {
           state.lensAngleOffset += rotateDir * 1.8 * dt;
+        }
+      }
+
+      // Passive alert decay and sentry patrol movement
+      state.alertLevel = Math.max(0, state.alertLevel - 11 * dt);
+      if (state.levelIndex === 1) {
+        for (const sentry of state.sentries) {
+          if (state.alertLevel >= 75) sentry.status = "alert";
+          else if (state.alertLevel >= 35) sentry.status = "suspicious";
+          else sentry.status = "patrol";
+
+          const speedMult =
+            sentry.status === "alert" ? 1.85 : sentry.status === "suspicious" ? 1.35 : 1;
+          sentry.y += sentry.dir * sentry.speed * speedMult * dt;
+          if (sentry.y > GAME_HEIGHT - 44) {
+            sentry.y = GAME_HEIGHT - 44;
+            sentry.dir = -1;
+          } else if (sentry.y < 430) {
+            sentry.y = 430;
+            sentry.dir = 1;
+          }
         }
       }
     }
@@ -1385,6 +1418,97 @@
   }
 
   /**
+   * Draw sound-sensitive patrolling sentries and the live Alert Meter on Level 2.
+   */
+  function drawSentriesAndAlert() {
+    if (state.mode !== "playing" || state.levelIndex !== 1) return;
+
+    ctx.save();
+    for (const sentry of state.sentries) {
+      const color =
+        sentry.status === "alert"
+          ? "#fb7185"
+          : sentry.status === "suspicious"
+          ? "#fbbf24"
+          : "#a5b4fc";
+      const glowAlpha =
+        sentry.status === "alert" ? 0.52 : sentry.status === "suspicious" ? 0.34 : 0.18;
+
+      // Detection aura ring
+      const aura = ctx.createRadialGradient(sentry.x, sentry.y, 4, sentry.x, sentry.y, 38);
+      aura.addColorStop(0, `rgba(251, 113, 133, ${glowAlpha})`);
+      aura.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(sentry.x, sentry.y, 38, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sentry cloaked silhouette
+      ctx.fillStyle = "#141126";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(sentry.x, sentry.y - 6, 9, 0, Math.PI * 2);
+      ctx.moveTo(sentry.x - 11, sentry.y + 14);
+      ctx.lineTo(sentry.x - 7, sentry.y - 2);
+      ctx.lineTo(sentry.x + 7, sentry.y - 2);
+      ctx.lineTo(sentry.x + 11, sentry.y + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing optic eye
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(sentry.x, sentry.y - 6, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // State badge above sentry when suspicious/alert
+      if (sentry.status !== "patrol") {
+        ctx.fillStyle = color;
+        ctx.font = "700 9px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          sentry.status === "alert" ? "ALERT!" : "HEARING!",
+          sentry.x,
+          sentry.y - 22
+        );
+      }
+    }
+
+    // Alert Meter bar (bottom-left of canvas)
+    const barX = 18;
+    const barY = GAME_HEIGHT - 42;
+    const barW = 190;
+    const barH = 12;
+    const fillRatio = Math.max(0, Math.min(state.alertLevel / 100, 1));
+    const barColor =
+      state.alertLevel >= 75 ? "#fb7185" : state.alertLevel >= 35 ? "#fbbf24" : "#38bdf8";
+
+    ctx.fillStyle = "rgba(8, 10, 24, 0.82)";
+    ctx.strokeStyle = "rgba(196, 181, 253, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    if (fillRatio > 0.01) {
+      ctx.fillStyle = barColor;
+      ctx.beginPath();
+      ctx.roundRect(barX + 1, barY + 1, (barW - 2) * fillRatio, barH - 2, 5);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#e0e7ff";
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`ALERT LEVEL: ${Math.round(state.alertLevel)}%`, barX, barY - 6);
+
+    ctx.restore();
+  }
+
+  /**
    * Render a single frame.
    */
   function render() {
@@ -1396,6 +1520,7 @@
     drawFloor();
     drawPillars();
     drawLevel2Challenge();
+    drawSentriesAndAlert();
     drawHeatSources();
     drawSymmetryAxes();
     drawScanningBeams();
