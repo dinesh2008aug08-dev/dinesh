@@ -56,6 +56,7 @@
     embers: [],
     selectedShardIndex: -1,
     lensAngleOffset: 0,
+    symmetryAlignment: 0,
     scanPulses: [],
     keys: new Set(),
   };
@@ -123,6 +124,17 @@
         { x: 755, y: 470, radius: 92, reveal: 0, baseIntensity: 0.92, label: "East Vent" },
       ];
     }
+
+    // Introduce misaligned symmetry axes (stronger offset on Level 2)
+    const maxOffset = levelIndex === 0 ? 0.55 : 1.05;
+    state.shards.forEach((s, i) => {
+      if (typeof s.targetAngle !== "number") {
+        s.targetAngle = s.angle;
+      }
+      const sign = i % 2 === 0 ? 1 : -1;
+      const spread = 0.45 + ((i * 37) % 10) / 18;
+      s.angle = s.targetAngle + sign * maxOffset * spread;
+    });
   }
 
   /**
@@ -215,6 +227,19 @@
           state.lensAngleOffset += rotateDir * 1.8 * dt;
         }
       }
+    }
+
+    // Compute live symmetry-axis alignment across all shards
+    if (state.shards.length > 0) {
+      let alignedScore = 0;
+      for (const s of state.shards) {
+        const target = typeof s.targetAngle === "number" ? s.targetAngle : s.angle;
+        let diff = Math.abs((s.angle - target) % (Math.PI * 2));
+        if (diff > Math.PI) diff = Math.PI * 2 - diff;
+        s.aligned = diff < 0.18; // Within ~10°
+        alignedScore += Math.max(0, 1 - diff / 1.1);
+      }
+      state.symmetryAlignment = (alignedScore / state.shards.length) * 100;
     }
 
     // Update expanding bolometer scan pulses
@@ -1154,6 +1179,56 @@
   }
 
   /**
+   * Draw subtle dashed symmetry-axis reference lines and alignment status indicator.
+   */
+  function drawSymmetryAxes() {
+    if (state.mode !== "playing") return;
+
+    ctx.save();
+    for (const s of state.shards) {
+      const target = typeof s.targetAngle === "number" ? s.targetAngle : s.angle;
+      const bob = Math.sin(state.time * 1.6 + s.phase) * 9;
+      const sx = s.baseX;
+      const sy = s.baseY + bob;
+
+      // Dashed target symmetry axis through the shard
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(target);
+      ctx.setLineDash([4, 6]);
+      ctx.strokeStyle = s.aligned
+        ? "rgba(110, 231, 183, 0.72)"
+        : "rgba(244, 114, 182, 0.34)";
+      ctx.lineWidth = s.aligned ? 2 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-42, 0);
+      ctx.lineTo(42, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Compact alignment readout pill in top-left of canvas
+    const pct = Math.round(state.symmetryAlignment);
+    ctx.fillStyle = "rgba(8, 10, 24, 0.78)";
+    ctx.strokeStyle =
+      pct >= 90 ? "rgba(110, 231, 183, 0.8)" : "rgba(196, 181, 253, 0.42)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(18, 16, 162, 26, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pct >= 90 ? "#6ee7b7" : "#fde68a";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`AXIS ALIGNMENT: ${pct}%`, 30, 29);
+
+    ctx.restore();
+  }
+
+  /**
    * Render a single frame.
    */
   function render() {
@@ -1165,6 +1240,7 @@
     drawFloor();
     drawPillars();
     drawHeatSources();
+    drawSymmetryAxes();
     drawScanningBeams();
     drawBolometerLens();
     drawShards();
