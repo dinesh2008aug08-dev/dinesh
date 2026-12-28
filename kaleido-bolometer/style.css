@@ -40,8 +40,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
-  background: rgba(16, 19, 37, 0.78);
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  background: rgba(16, 19, 37, 0.84);
   border: 1px solid var(--border);
   border-radius: 12px;
   backdrop-filter: blur(8px);
@@ -53,6 +55,18 @@ body {
   gap: 10px;
 }
 
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.hud-level {
+  font-size: 0.7rem;
+  color: #fde68a;
+  letter-spacing: 0.04em;
+}
+
 .brand .dot {
   width: 10px;
   height: 10px;
@@ -62,35 +76,78 @@ body {
 }
 
 .brand h1 {
-  font-size: 1.05rem;
+  font-size: 0.98rem;
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 
 .metrics {
   display: flex;
-  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
 .metric {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .metric .label {
-  font-size: 0.7rem;
+  font-size: 0.62rem;
   letter-spacing: 0.1em;
   color: var(--muted);
 }
 
 .metric .value {
   font-variant-numeric: tabular-nums;
-  font-size: 0.95rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--accent);
-  min-width: 3.2ch;
-  text-align: right;
+  min-width: 2.6ch;
+}
+
+.hud-alert-track {
+  width: 68px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(196, 181, 253, 0.25);
+  overflow: hidden;
+}
+
+.hud-alert-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: #38bdf8;
+  transition: width 0.12s linear, background-color 0.2s ease;
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(99, 102, 241, 0.2);
+  border: 1px solid rgba(196, 181, 253, 0.34);
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.hud-btn:hover {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.24);
 }
 
 .stage {

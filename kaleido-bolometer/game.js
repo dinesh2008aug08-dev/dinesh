@@ -13,6 +13,14 @@
   const ctx = canvas.getContext("2d");
   const energyEl = document.getElementById("energyValue");
   const fpsEl = document.getElementById("fpsValue");
+  const hudLevelEl = document.getElementById("hudLevel");
+  const hudDetectedEl = document.getElementById("hudDetected");
+  const hudRemainingEl = document.getElementById("hudRemaining");
+  const hudAngleEl = document.getElementById("hudAngle");
+  const hudTimerEl = document.getElementById("hudTimer");
+  const hudAlertFillEl = document.getElementById("hudAlertFill");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const restartBtn = document.getElementById("restartBtn");
 
   // Menu elements
   const menuOverlay = document.getElementById("menuOverlay");
@@ -1581,6 +1589,35 @@
     // Update HUD readouts
     energyEl.textContent = state.energy.toFixed(2);
     fpsEl.textContent = Math.round(state.fpsSmooth);
+    if (hudLevelEl) hudLevelEl.textContent = LEVELS[state.levelIndex]?.name ?? "I. Rose Nave";
+    const detectedCount = state.heatSources.filter((s) => s.reveal >= 0.85).length;
+    const totalCount = state.heatSources.length;
+    if (hudDetectedEl) hudDetectedEl.textContent = `${detectedCount} / ${totalCount}`;
+    if (hudRemainingEl) hudRemainingEl.textContent = String(Math.max(0, totalCount - detectedCount));
+    if (hudAngleEl) {
+      if (state.selectedShardIndex >= 0 && state.shards[state.selectedShardIndex]) {
+        const deg = (((state.shards[state.selectedShardIndex].angle * 180) / Math.PI) % 360 + 360) % 360;
+        hudAngleEl.textContent = `${Math.round(deg)}°`;
+      } else {
+        hudAngleEl.textContent = "—";
+      }
+    }
+    if (hudTimerEl) {
+      if (state.levelIndex === 1) {
+        const secs = Math.ceil(state.level2Timer);
+        const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+        const ss = String(secs % 60).padStart(2, "0");
+        hudTimerEl.textContent = `${mm}:${ss}`;
+      } else {
+        hudTimerEl.textContent = "∞";
+      }
+    }
+    if (hudAlertFillEl) {
+      hudAlertFillEl.style.width = `${Math.round(state.alertLevel)}%`;
+      hudAlertFillEl.style.backgroundColor =
+        state.alertLevel >= 75 ? "#fb7185" : state.alertLevel >= 35 ? "#fbbf24" : "#38bdf8";
+    }
+    if (pauseBtn) pauseBtn.textContent = state.running ? "Pause" : "Resume";
   }
 
   /**
@@ -1693,6 +1730,18 @@
 
   // Menu button bindings
   document.getElementById("startGameBtn").addEventListener("click", startGame);
+  if (pauseBtn) {
+    pauseBtn.addEventListener("click", () => {
+      if (state.mode === "playing") {
+        state.running = !state.running;
+      }
+    });
+  }
+  if (restartBtn) {
+    restartBtn.addEventListener("click", () => {
+      startGame();
+    });
+  }
   document.getElementById("instructionsBtn").addEventListener("click", () => {
     showMenuPanel(instructionsPanel);
   });

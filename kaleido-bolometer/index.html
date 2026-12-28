@@ -8,12 +8,38 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="hud">
+    <header class="hud" aria-label="Game status HUD">
       <div class="brand">
         <span class="dot" aria-hidden="true"></span>
-        <h1>Kaleido Bolometer</h1>
+        <div class="brand-text">
+          <h1>Kaleido Bolometer</h1>
+          <span class="hud-level" id="hudLevel">I. Rose Nave</span>
+        </div>
       </div>
+
       <div class="metrics">
+        <div class="metric">
+          <span class="label">DETECTED</span>
+          <span class="value" id="hudDetected">0 / 1</span>
+        </div>
+        <div class="metric">
+          <span class="label">REMAINING</span>
+          <span class="value" id="hudRemaining">1</span>
+        </div>
+        <div class="metric">
+          <span class="label">ANGLE</span>
+          <span class="value" id="hudAngle">—</span>
+        </div>
+        <div class="metric">
+          <span class="label">TIMER</span>
+          <span class="value" id="hudTimer">∞</span>
+        </div>
+        <div class="metric meter-metric">
+          <span class="label">ALERT</span>
+          <div class="hud-alert-track" aria-label="Alert meter">
+            <div class="hud-alert-fill" id="hudAlertFill"></div>
+          </div>
+        </div>
         <div class="metric">
           <span class="label">ENERGY</span>
           <span class="value" id="energyValue">0.00</span>
@@ -22,6 +48,11 @@
           <span class="label">FPS</span>
           <span class="value" id="fpsValue">60</span>
         </div>
+      </div>
+
+      <div class="hud-actions">
+        <button class="hud-btn" id="pauseBtn" type="button" title="Pause or resume (Space)">Pause</button>
+        <button class="hud-btn" id="restartBtn" type="button" title="Restart current level">Restart</button>
       </div>
     </header>
 
