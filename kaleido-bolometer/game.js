@@ -969,139 +969,187 @@
   }
 
   /**
-   * Draw scanning beams redirected by the symmetry shards, plus a live angle readout.
+   * Reflect a normalized direction vector (dx, dy) across a mirror normal (nx, ny).
+   */
+  function reflectVector(dx, dy, nx, ny) {
+    const dot = dx * nx + dy * ny;
+    return {
+      dx: dx - 2 * dot * nx,
+      dy: dy - 2 * dot * ny,
+    };
+  }
+
+  /**
+   * Draw multi-bounce scanning beams using the law of reflection across mirror shards
+   * and heat receivers, plus a live angle readout on the selected shard.
    */
   function drawScanningBeams() {
     if (state.mode !== "playing") return;
 
+    const MAX_BOUNCES = 5;
     const lensX = CENTER_X;
     const lensY = CENTER_Y + 48;
-    const shardsToDraw =
+    const startShard =
       state.selectedShardIndex >= 0
-        ? [state.shards[state.selectedShardIndex]]
-        : state.shards;
+        ? state.shards[state.selectedShardIndex]
+        : state.shards[0];
+
+    if (!startShard) return;
+
+    const getShardPos = (s) => ({
+      x: s.baseX,
+      y: s.baseY + Math.sin(state.time * 1.6 + s.phase) * 9,
+    });
+
+    // Initial ray from the central bolometer lens toward the active mirror shard
+    let ox = lensX;
+    let oy = lensY;
+    const sp0 = getShardPos(startShard);
+    let len0 = Math.hypot(sp0.x - ox, sp0.y - oy) || 1;
+    let dx = (sp0.x - ox) / len0;
+    let dy = (sp0.y - oy) / len0;
+    let lastShard = null;
+
+    const bounceColors = [
+      "rgba(103, 232, 249, 0.9)",
+      "rgba(192, 132, 252, 0.88)",
+      "rgba(244, 114, 182, 0.86)",
+      "rgba(253, 230, 138, 0.9)",
+      "rgba(110, 231, 183, 0.9)",
+    ];
 
     ctx.save();
-    for (const s of shardsToDraw) {
-      if (!s) continue;
-      const isSelected = state.shards[state.selectedShardIndex] === s;
-      const bob = Math.sin(state.time * 1.6 + s.phase) * 9;
-      const sx = s.baseX;
-      const sy = s.baseY + bob;
+    for (let bounce = 0; bounce < MAX_BOUNCES; bounce++) {
+      let closestDist = 760;
+      let hitType = "none";
+      let hitTarget = null;
+      let hitX = ox + dx * closestDist;
+      let hitY = oy + dy * closestDist;
 
-      // 1. Incident beam from central bolometer lens to shard
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      ctx.strokeStyle = isSelected
-        ? "rgba(103, 232, 249, 0.75)"
-        : "rgba(103, 232, 249, 0.14)";
-      ctx.lineWidth = isSelected ? 2.6 : 1.1;
-      ctx.beginPath();
-      ctx.moveTo(lensX, lensY);
-      ctx.lineTo(sx, sy);
-      ctx.stroke();
-      ctx.restore();
-
-      // 2. Redirected scanning beam along shard angle
-      const dirX = Math.cos(s.angle);
-      const dirY = Math.sin(s.angle);
-      let beamLen = isSelected ? 420 : 190;
-      let hitSource = null;
-
-      for (const src of state.heatSources) {
-        const toX = src.x - sx;
-        const toY = src.y - sy;
-        const proj = toX * dirX + toY * dirY;
-        if (proj > 0 && proj < beamLen) {
-          const perpDist = Math.abs(toX * dirY - toY * dirX);
-          if (perpDist < src.radius * 0.62) {
-            beamLen = proj;
-            hitSource = src;
+      // Test against mirror shards (exclude the shard we just reflected off)
+      for (const s of state.shards) {
+        if (s === lastShard) continue;
+        const pos = getShardPos(s);
+        const toX = pos.x - ox;
+        const toY = pos.y - oy;
+        const proj = toX * dx + toY * dy;
+        if (proj > 12 && proj < closestDist) {
+          const perp = Math.abs(toX * dy - toY * dx);
+          if (perp <= s.size * 1.25) {
+            closestDist = proj;
+            hitType = "shard";
+            hitTarget = s;
+            hitX = pos.x;
+            hitY = pos.y;
           }
         }
       }
 
-      const ex = sx + dirX * beamLen;
-      const ey = sy + dirY * beamLen;
-
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      const beamGrad = ctx.createLinearGradient(sx, sy, ex, ey);
-      if (hitSource) {
-        beamGrad.addColorStop(0, "rgba(253, 230, 138, 0.92)");
-        beamGrad.addColorStop(1, "rgba(255, 132, 56, 0.85)");
-      } else {
-        beamGrad.addColorStop(0, isSelected ? "rgba(103, 232, 249, 0.9)" : "rgba(103, 232, 249, 0.25)");
-        beamGrad.addColorStop(1, "rgba(168, 85, 247, 0)");
+      // Test against heat receivers
+      for (const src of state.heatSources) {
+        const toX = src.x - ox;
+        const toY = src.y - oy;
+        const proj = toX * dx + toY * dy;
+        if (proj > 12 && proj < closestDist) {
+          const perp = Math.abs(toX * dy - toY * dx);
+          if (perp <= src.radius * 0.62) {
+            closestDist = proj;
+            hitType = "receiver";
+            hitTarget = src;
+            hitX = ox + dx * proj;
+            hitY = oy + dy * proj;
+          }
+        }
       }
 
-      ctx.strokeStyle = beamGrad;
-      ctx.lineWidth = isSelected ? 4 : 1.6;
+      // Draw beam segment
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const segGrad = ctx.createLinearGradient(ox, oy, hitX, hitY);
+      if (hitType === "receiver") {
+        segGrad.addColorStop(0, "rgba(253, 230, 138, 0.95)");
+        segGrad.addColorStop(1, "rgba(255, 118, 52, 0.9)");
+      } else {
+        const c = bounceColors[bounce % bounceColors.length];
+        segGrad.addColorStop(0, c);
+        segGrad.addColorStop(1, bounceColors[(bounce + 1) % bounceColors.length]);
+      }
+
+      ctx.strokeStyle = segGrad;
+      ctx.lineWidth = Math.max(1.8, 3.8 - bounce * 0.45);
       ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(ex, ey);
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(hitX, hitY);
       ctx.stroke();
 
-      // Directional arrowhead tip
-      if (isSelected) {
-        ctx.fillStyle = hitSource ? "#fde68a" : "#67e8f9";
-        ctx.translate(ex, ey);
-        ctx.rotate(s.angle);
+      // Bounce node flare
+      const flareR = hitType === "receiver" ? 28 : hitType === "shard" ? 16 : 0;
+      if (flareR > 0) {
+        const flare = ctx.createRadialGradient(hitX, hitY, 1, hitX, hitY, flareR);
+        flare.addColorStop(0, "rgba(255, 250, 220, 0.95)");
+        flare.addColorStop(
+          1,
+          hitType === "receiver" ? "rgba(255, 108, 48, 0)" : "rgba(103, 232, 249, 0)"
+        );
+        ctx.fillStyle = flare;
         ctx.beginPath();
-        ctx.moveTo(8, 0);
-        ctx.lineTo(-6, -5);
-        ctx.lineTo(-3, 0);
-        ctx.lineTo(-6, 5);
-        ctx.closePath();
+        ctx.arc(hitX, hitY, flareR, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
-      // Hit flare on heat source
-      if (hitSource) {
-        ctx.save();
-        ctx.globalCompositeOperation = "screen";
-        const flare = ctx.createRadialGradient(ex, ey, 2, ex, ey, 28);
-        flare.addColorStop(0, "rgba(255, 245, 200, 0.95)");
-        flare.addColorStop(1, "rgba(255, 108, 48, 0)");
-        ctx.fillStyle = flare;
-        ctx.beginPath();
-        ctx.arc(ex, ey, 28, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+      if (hitType === "receiver") {
+        // Multi-bounce beam charges the heat receiver
+        hitTarget.reveal = Math.min(1, hitTarget.reveal + 0.015);
+        break;
       }
 
-      // 3. Visual shard angle readout pill (only for selected shard)
-      if (isSelected) {
-        const deg = (((s.angle * 180) / Math.PI) % 360 + 360) % 360;
-        const label = `${Math.round(deg)}°`;
-        ctx.save();
-        ctx.translate(sx, sy);
-
-        // Mini angle arc
-        ctx.strokeStyle = "rgba(253, 230, 138, 0.65)";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, s.size * 2.15, 0, s.angle, s.angle < 0);
-        ctx.stroke();
-
-        // Readout badge
-        ctx.fillStyle = "rgba(10, 12, 28, 0.85)";
-        ctx.strokeStyle = "rgba(253, 230, 138, 0.7)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(18, -s.size * 1.9, 44, 20, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#fde68a";
-        ctx.font = "600 11px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(label, 40, -s.size * 1.9 + 10);
-        ctx.restore();
+      if (hitType === "shard") {
+        // Law of reflection: R = D - 2(D·N)N using shard angle as mirror normal basis
+        const nx = -Math.sin(hitTarget.angle);
+        const ny = Math.cos(hitTarget.angle);
+        const reflected = reflectVector(dx, dy, nx, ny);
+        const rLen = Math.hypot(reflected.dx, reflected.dy) || 1;
+        dx = reflected.dx / rLen;
+        dy = reflected.dy / rLen;
+        ox = hitX;
+        oy = hitY;
+        lastShard = hitTarget;
+      } else {
+        break;
       }
     }
+
+    // Visual shard angle readout pill for selected shard
+    if (state.selectedShardIndex >= 0 && state.shards[state.selectedShardIndex]) {
+      const sel = state.shards[state.selectedShardIndex];
+      const pos = getShardPos(sel);
+      const deg = (((sel.angle * 180) / Math.PI) % 360 + 360) % 360;
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.strokeStyle = "rgba(253, 230, 138, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, sel.size * 2.15, 0, sel.angle, sel.angle < 0);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(10, 12, 28, 0.85)";
+      ctx.strokeStyle = "rgba(253, 230, 138, 0.7)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(18, -sel.size * 1.9, 44, 20, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#fde68a";
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${Math.round(deg)}°`, 40, -sel.size * 1.9 + 10);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
