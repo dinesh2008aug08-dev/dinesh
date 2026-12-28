@@ -43,9 +43,18 @@
     { name: "II. Twin Sanctum", subtitle: "Dual-Target Challenge" },
   ];
 
+  const GAME_STATES = {
+    MENU: "MENU",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    GAME_OVER: "GAME_OVER",
+  };
+
   // Game state
   const state = {
-    mode: "menu", // "menu" | "playing"
+    gameState: GAME_STATES.MENU,
+    mode: "menu", // "menu" | "playing" (kept synced with gameState)
     levelIndex: 0,
     level1Completed: localStorage.getItem(STORAGE_KEY) === "true",
     running: true,
@@ -110,6 +119,7 @@
   }
 
   function openMenu() {
+    state.gameState = GAME_STATES.MENU;
     state.mode = "menu";
     menuOverlay.classList.remove("hidden");
     syncLevelSelectUI();
@@ -120,6 +130,7 @@
     if (state.levelIndex === 1 && !state.level1Completed) {
       state.levelIndex = 0;
     }
+    state.gameState = GAME_STATES.PLAYING;
     state.mode = "playing";
     state.running = true;
     menuOverlay.classList.add("hidden");
@@ -274,38 +285,67 @@
       }
 
       // Passive alert decay, stage timer, periodic symmetry shift, and sentry patrol
-      state.alertLevel = Math.max(0, state.alertLevel - 11 * dt);
-      if (state.levelIndex === 1) {
-        const allFound =
-          state.heatSources.length > 0 &&
-          state.heatSources.every((s) => s.reveal >= 0.85);
-        if (!allFound) {
-          state.level2Timer = Math.max(0, state.level2Timer - dt);
-          state.shiftCooldown -= dt;
-          if (state.shiftCooldown <= 0) {
-            state.shiftCooldown = 15;
-            // Gently shift target symmetry axis of one shard
-            const idx = Math.floor(Math.random() * state.shards.length);
-            if (state.shards[idx]) {
-              state.shards[idx].targetAngle += (Math.random() > 0.5 ? 1 : -1) * 0.28;
+      if (state.gameState === GAME_STATES.PLAYING) {
+        state.alertLevel = Math.max(0, state.alertLevel - 11 * dt);
+        if (state.levelIndex === 1) {
+          const allFound =
+            state.heatSources.length > 0 &&
+            state.heatSources.every((s) => s.reveal >= 0.85);
+          if (!allFound) {
+            state.level2Timer = Math.max(0, state.level2Timer - dt);
+            state.shiftCooldown -= dt;
+            if (state.shiftCooldown <= 0) {
+              state.shiftCooldown = 15;
+              const idx = Math.floor(Math.random() * state.shards.length);
+              if (state.shards[idx]) {
+                state.shards[idx].targetAngle += (Math.random() > 0.5 ? 1 : -1) * 0.28;
+              }
             }
           }
-        }
-        for (const sentry of state.sentries) {
-          if (state.alertLevel >= 75) sentry.status = "alert";
-          else if (state.alertLevel >= 35) sentry.status = "suspicious";
-          else sentry.status = "patrol";
+          for (const sentry of state.sentries) {
+            if (state.alertLevel >= 75) sentry.status = "alert";
+            else if (state.alertLevel >= 35) sentry.status = "suspicious";
+            else sentry.status = "patrol";
 
-          const speedMult =
-            sentry.status === "alert" ? 1.85 : sentry.status === "suspicious" ? 1.35 : 1;
-          sentry.y += sentry.dir * sentry.speed * speedMult * dt;
-          if (sentry.y > GAME_HEIGHT - 44) {
-            sentry.y = GAME_HEIGHT - 44;
-            sentry.dir = -1;
-          } else if (sentry.y < 430) {
-            sentry.y = 430;
-            sentry.dir = 1;
+            const speedMult =
+              sentry.status === "alert" ? 1.85 : sentry.status === "suspicious" ? 1.35 : 1;
+            sentry.y += sentry.dir * sentry.speed * speedMult * dt;
+            if (sentry.y > GAME_HEIGHT - 44) {
+              sentry.y = GAME_HEIGHT - 44;
+              sentry.dir = -1;
+            } else if (sentry.y < 430) {
+              sentry.y = 430;
+              sentry.dir = 1;
+            }
+
+            // Collision: aiming cursor vs patrolling sentry
+            if (
+              state.pointer.active &&
+              Math.hypot(state.pointer.x - sentry.x, state.pointer.y - sentry.y) < 30
+            ) {
+              state.alertLevel = Math.min(100, state.alertLevel + 48 * dt);
+            }
           }
+
+          // Check GAME_OVER conditions on Level 2
+          if (state.level2Timer <= 0 || state.alertLevel >= 100) {
+            state.gameState = GAME_STATES.GAME_OVER;
+            state.running = false;
+          }
+        }
+
+        // Check LEVEL_COMPLETE condition on any active level
+        const allDetected =
+          state.heatSources.length > 0 &&
+          state.heatSources.every((s) => s.reveal >= 0.85);
+        if (allDetected && state.gameState === GAME_STATES.PLAYING) {
+          if (state.levelIndex === 0 && !state.level1Completed) {
+            state.level1Completed = true;
+            localStorage.setItem(STORAGE_KEY, "true");
+            syncLevelSelectUI();
+          }
+          state.gameState = GAME_STATES.LEVEL_COMPLETE;
+          state.running = false;
         }
       }
     }
@@ -1565,6 +1605,65 @@
   }
 
   /**
+   * Draw a crisp centered status overlay for PAUSED, LEVEL_COMPLETE, and GAME_OVER.
+   */
+  function drawStateBanner() {
+    if (
+      state.gameState === GAME_STATES.MENU ||
+      state.gameState === GAME_STATES.PLAYING
+    ) {
+      return;
+    }
+
+    let title = "";
+    let subtitle = "";
+    let accent = "#67e8f9";
+
+    if (state.gameState === GAME_STATES.PAUSED) {
+      title = "PAUSED";
+      subtitle = "Press Space or click Resume to continue";
+      accent = "#a5b4fc";
+    } else if (state.gameState === GAME_STATES.LEVEL_COMPLETE) {
+      title = "LEVEL COMPLETE";
+      subtitle =
+        state.levelIndex === 0
+          ? "Level II unlocked! Press Esc for Menu or click Restart."
+          : "All hidden heat sources detected! Press Esc for Menu.";
+      accent = "#6ee7b7";
+    } else if (state.gameState === GAME_STATES.GAME_OVER) {
+      title = "GAME OVER";
+      subtitle =
+        state.level2Timer <= 0
+          ? "Time expired. Click Restart to try again."
+          : "Sentries alerted! Click Restart to try again.";
+      accent = "#fb7185";
+    }
+
+    ctx.save();
+    ctx.fillStyle = "rgba(4, 5, 14, 0.58)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    ctx.fillStyle = "rgba(12, 14, 30, 0.92)";
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(CENTER_X - 210, CENTER_Y - 58, 420, 116, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = accent;
+    ctx.font = "700 28px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(title, CENTER_X, CENTER_Y - 14);
+
+    ctx.fillStyle = "#e0e7ff";
+    ctx.font = "500 13px system-ui, sans-serif";
+    ctx.fillText(subtitle, CENTER_X, CENTER_Y + 24);
+    ctx.restore();
+  }
+
+  /**
    * Render a single frame.
    */
   function render() {
@@ -1585,6 +1684,7 @@
     drawMotesAndEmbers();
     drawReticle();
     drawTutorialGuide();
+    drawStateBanner();
 
     // Update HUD readouts
     energyEl.textContent = state.energy.toFixed(2);
@@ -1707,7 +1807,13 @@
 
     if (event.code === "Space" && state.mode === "playing") {
       event.preventDefault();
-      state.running = !state.running;
+      if (state.gameState === GAME_STATES.PLAYING) {
+        state.gameState = GAME_STATES.PAUSED;
+        state.running = false;
+      } else if (state.gameState === GAME_STATES.PAUSED) {
+        state.gameState = GAME_STATES.PLAYING;
+        state.running = true;
+      }
     } else if (event.code === "Tab" && state.mode === "playing") {
       event.preventDefault();
       state.selectedShardIndex = (state.selectedShardIndex + 1) % state.shards.length;
@@ -1732,8 +1838,12 @@
   document.getElementById("startGameBtn").addEventListener("click", startGame);
   if (pauseBtn) {
     pauseBtn.addEventListener("click", () => {
-      if (state.mode === "playing") {
-        state.running = !state.running;
+      if (state.gameState === GAME_STATES.PLAYING) {
+        state.gameState = GAME_STATES.PAUSED;
+        state.running = false;
+      } else if (state.gameState === GAME_STATES.PAUSED) {
+        state.gameState = GAME_STATES.PLAYING;
+        state.running = true;
       }
     });
   }
