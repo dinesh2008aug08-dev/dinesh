@@ -28,6 +28,13 @@
   const instructionsPanel = document.getElementById("instructionsPanel");
   const levelSelectPanel = document.getElementById("levelSelectPanel");
   const exitPanel = document.getElementById("exitPanel");
+  const resultPanel = document.getElementById("resultPanel");
+  const resultEyebrow = document.getElementById("resultEyebrow");
+  const resultTitle = document.getElementById("resultTitle");
+  const resultSummary = document.getElementById("resultSummary");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
+  const retryLevelBtn = document.getElementById("retryLevelBtn");
+  const resultMenuBtn = document.getElementById("resultMenuBtn");
   const selectedLevelLabel = document.getElementById("selectedLevelLabel");
   const levelCard0 = document.getElementById("levelCard0");
   const levelCard1 = document.getElementById("levelCard1");
@@ -113,8 +120,33 @@
    * Switch which stained-glass panel is shown inside the menu overlay.
    */
   function showMenuPanel(panelToShow) {
-    for (const panel of [mainMenuPanel, instructionsPanel, levelSelectPanel, exitPanel]) {
+    for (const panel of [mainMenuPanel, instructionsPanel, levelSelectPanel, exitPanel, resultPanel]) {
       panel.classList.toggle("hidden", panel !== panelToShow);
+    }
+  }
+
+  function showResultScreen(isWin, reasonText) {
+    state.running = false;
+    state.gameState = isWin ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.GAME_OVER;
+    menuOverlay.classList.remove("hidden");
+    showMenuPanel(resultPanel);
+
+    if (isWin) {
+      resultEyebrow.textContent = "Chamber Mapped";
+      resultTitle.textContent = state.levelIndex === 0 ? "Level I Complete!" : "Sanctum Mastered!";
+      resultTitle.style.color = "#6ee7b7";
+      resultSummary.textContent =
+        reasonText || "All required hidden heat sources have been successfully mapped.";
+      nextLevelBtn.classList.toggle("hidden", state.levelIndex !== 0);
+      retryLevelBtn.textContent = "Replay Level";
+    } else {
+      resultEyebrow.textContent = "Detection Failed";
+      resultTitle.textContent = "Game Over";
+      resultTitle.style.color = "#fb7185";
+      resultSummary.textContent =
+        reasonText || "The alert system reached its maximum.";
+      nextLevelBtn.classList.add("hidden");
+      retryLevelBtn.textContent = "Retry Level";
     }
   }
 
@@ -328,9 +360,10 @@
           }
 
           // Check GAME_OVER conditions on Level 2
-          if (state.level2Timer <= 0 || state.alertLevel >= 100) {
-            state.gameState = GAME_STATES.GAME_OVER;
-            state.running = false;
+          if (state.level2Timer <= 0) {
+            showResultScreen(false, "The stage timer expired before both heat sources were mapped.");
+          } else if (state.alertLevel >= 100) {
+            showResultScreen(false, "The alert system reached 100% and alerted the sentries.");
           }
         }
 
@@ -344,8 +377,11 @@
             localStorage.setItem(STORAGE_KEY, "true");
             syncLevelSelectUI();
           }
-          state.gameState = GAME_STATES.LEVEL_COMPLETE;
-          state.running = false;
+          const summary =
+            state.levelIndex === 0
+              ? "Core Conduit mapped! Level II: Twin Sanctum is now unlocked."
+              : `Both heat targets mapped with ${Math.ceil(state.level2Timer)}s remaining!`;
+          showResultScreen(true, summary);
         }
       }
     }
@@ -1869,6 +1905,17 @@
   });
   document.getElementById("returnToMenuBtn").addEventListener("click", () => {
     showMenuPanel(mainMenuPanel);
+  });
+  nextLevelBtn.addEventListener("click", () => {
+    state.levelIndex = 1;
+    syncLevelSelectUI();
+    startGame();
+  });
+  retryLevelBtn.addEventListener("click", () => {
+    startGame();
+  });
+  resultMenuBtn.addEventListener("click", () => {
+    openMenu();
   });
 
   levelCards.forEach((card) => {
