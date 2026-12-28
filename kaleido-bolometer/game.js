@@ -62,6 +62,7 @@
   const state = {
     gameState: GAME_STATES.MENU,
     mode: "menu", // "menu" | "playing" (kept synced with gameState)
+    muted: false,
     levelIndex: 0,
     level1Completed: localStorage.getItem(STORAGE_KEY) === "true",
     running: true,
@@ -116,6 +117,104 @@
     levelCards.forEach((c, i) => c.classList.toggle("active", i === state.levelIndex));
   }
 
+  // Self-contained Web Audio API ambient music & SFX engine
+  const audio = {
+    ctx: null,
+    musicStarted: false,
+    masterGain: null,
+    ensure() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = state.muted ? 0 : 0.28;
+        this.masterGain.connect(this.ctx.destination);
+      }
+      if (this.ctx.state === "suspended") this.ctx.resume();
+      if (!this.musicStarted) {
+        this.musicStarted = true;
+        this.startAmbientPad();
+      }
+      return true;
+    },
+    toggleMute() {
+      state.muted = !state.muted;
+      if (this.masterGain) this.masterGain.gain.value = state.muted ? 0 : 0.28;
+    },
+    startAmbientPad() {
+      const notes = [146.83, 174.61, 220.0, 261.63]; // D minor ethereal chord
+      for (const freq of notes) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.value = 0.04;
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+      }
+    },
+    playTone(freq, duration = 0.18, type = "triangle", vol = 0.16) {
+      if (state.muted || !this.ensure()) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + duration);
+    },
+    playSelect() {
+      this.playTone(587.33, 0.16, "sine", 0.14);
+    },
+    playPulse() {
+      this.playTone(329.63, 0.45, "sine", 0.18);
+      setTimeout(() => this.playTone(493.88, 0.35, "sine", 0.1), 80);
+    },
+    playWin() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        setTimeout(() => this.playTone(f, 0.38, "triangle", 0.14), i * 110)
+      );
+    },
+    playLose() {
+      this.playTone(196, 0.55, "sawtooth", 0.1);
+      setTimeout(() => this.playTone(146.83, 0.65, "sawtooth", 0.08), 180);
+    },
+  };
+
+  /**
+   * Draw drifting atmospheric fog wisps across the lower stone chamber.
+   */
+  function drawAtmosphericFog() {
+    ctx.save();
+    const drift = Math.sin(state.time * 0.25) * 45;
+    const fogGrad = ctx.createLinearGradient(0, 420, 0, GAME_HEIGHT);
+    fogGrad.addColorStop(0, "rgba(120, 115, 210, 0)");
+    fogGrad.addColorStop(0.55, "rgba(105, 115, 200, 0.07)");
+    fogGrad.addColorStop(1, "rgba(40, 48, 95, 0.18)");
+    ctx.fillStyle = fogGrad;
+    ctx.fillRect(0, 420, GAME_WIDTH, GAME_HEIGHT - 420);
+
+    for (let i = 0; i < 3; i++) {
+      const fx = CENTER_X + Math.sin(state.time * 0.18 + i * 2.1) * 240 + drift * 0.4;
+      const fy = 520 + i * 32;
+      const r = 180 + i * 35;
+      const wisp = ctx.createRadialGradient(fx, fy, 10, fx, fy, r);
+      wisp.addColorStop(0, "rgba(165, 180, 252, 0.06)");
+      wisp.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = wisp;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, r * 1.4, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   /**
    * Switch which stained-glass panel is shown inside the menu overlay.
    */
@@ -132,6 +231,7 @@
     showMenuPanel(resultPanel);
 
     if (isWin) {
+      audio.playWin();
       resultEyebrow.textContent = "Chamber Mapped";
       resultTitle.textContent = state.levelIndex === 0 ? "Level I Complete!" : "Sanctum Mastered!";
       resultTitle.style.color = "#6ee7b7";
@@ -140,6 +240,7 @@
       nextLevelBtn.classList.toggle("hidden", state.levelIndex !== 0);
       retryLevelBtn.textContent = "Replay Level";
     } else {
+      audio.playLose();
       resultEyebrow.textContent = "Detection Failed";
       resultTitle.textContent = "Game Over";
       resultTitle.style.color = "#fb7185";
@@ -1718,6 +1819,7 @@
     drawBolometerLens();
     drawShards();
     drawMotesAndEmbers();
+    drawAtmosphericFog();
     drawReticle();
     drawTutorialGuide();
     drawStateBanner();
@@ -1782,6 +1884,7 @@
   }
 
   function triggerBolometerPulse() {
+    audio.playPulse();
     state.scanPulses.push({ radius: 28, alpha: 0.9 });
     // Gently boost reveal of nearby hidden heat sources
     for (const src of state.heatSources) {
@@ -1807,6 +1910,7 @@
 
     if (hitIndex >= 0) {
       state.selectedShardIndex = hitIndex === state.selectedShardIndex ? -1 : hitIndex;
+      audio.playSelect();
       return;
     }
 
