@@ -353,17 +353,21 @@
   }
 
   /**
-   * Draw a stained-glass rose window with gothic tracery and jewel-toned petals.
+   * Draw a detailed stained-glass rose window divided into symmetrical sections
+   * with geometric tracery, jewel-toned glass, and embedded adjustable mirror shards.
    */
   function drawRoseWindow(cx, cy, radius, petals, timeOffset = 0, intensity = 1) {
-    const t = state.time * 0.12 + timeOffset;
+    const t = state.time * 0.1 + timeOffset;
+    const isMain = radius >= 90;
+    const palette = ["#38bdf8", "#a855f7", "#f59e0b", "#ec4899", "#2dd4bf", "#6366f1"];
+
     ctx.save();
     ctx.translate(cx, cy);
 
     // Outer ambient glow
     const halo = ctx.createRadialGradient(0, 0, radius * 0.25, 0, 0, radius * 1.65);
-    halo.addColorStop(0, `rgba(125, 110, 255, ${0.28 * intensity})`);
-    halo.addColorStop(0.55, `rgba(72, 165, 255, ${0.12 * intensity})`);
+    halo.addColorStop(0, `rgba(125, 110, 255, ${0.3 * intensity})`);
+    halo.addColorStop(0.55, `rgba(72, 165, 255, ${0.13 * intensity})`);
     halo.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -376,73 +380,130 @@
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Jewel-toned stained glass petals
-    const palette = ["#38bdf8", "#a855f7", "#f59e0b", "#ec4899", "#2dd4bf", "#6366f1"];
+    // Symmetrical stained-glass sections
+    const sectorStep = (Math.PI * 2) / petals;
     for (let i = 0; i < petals; i++) {
-      const a0 = (i / petals) * Math.PI * 2 + t * 0.25;
-      const a1 = ((i + 0.86) / petals) * Math.PI * 2 + t * 0.25;
+      const a0 = i * sectorStep + t * 0.15;
+      const a1 = a0 + sectorStep * 0.88;
+      const mid = (a0 + a1) * 0.5;
       const color = palette[i % palette.length];
+      const altColor = palette[(i + 2) % palette.length];
 
+      // 1. Base wedge glass pane
       ctx.save();
-      ctx.globalAlpha = (0.52 + 0.14 * Math.sin(state.time * 1.4 + i)) * intensity;
+      ctx.globalAlpha = (0.48 + 0.14 * Math.sin(state.time * 1.4 + i)) * intensity;
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, radius * 0.9, a0, a1);
+      ctx.arc(0, 0, radius * 0.92, a0, a1);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
-      // Inner lancet diamond
-      const mid = (a0 + a1) / 2;
+      // 2. Outer geometric trefoil arch lobe
       ctx.save();
       ctx.rotate(mid);
-      ctx.fillStyle = palette[(i + 2) % palette.length];
+      ctx.fillStyle = altColor;
       ctx.globalAlpha = 0.72 * intensity;
       ctx.beginPath();
-      ctx.moveTo(radius * 0.22, 0);
-      ctx.lineTo(radius * 0.56, -radius * 0.09);
-      ctx.lineTo(radius * 0.78, 0);
-      ctx.lineTo(radius * 0.56, radius * 0.09);
+      ctx.arc(radius * 0.8, 0, radius * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#141126";
+      ctx.lineWidth = Math.max(1.2, radius * 0.018);
+      ctx.stroke();
+
+      // 3. Middle geometric lancet diamond
+      ctx.fillStyle = palette[(i + 4) % palette.length];
+      ctx.globalAlpha = 0.78 * intensity;
+      ctx.beginPath();
+      ctx.moveTo(radius * 0.24, 0);
+      ctx.lineTo(radius * 0.48, -radius * 0.085);
+      ctx.lineTo(radius * 0.7, 0);
+      ctx.lineTo(radius * 0.48, radius * 0.085);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+
+      // 4. Embedded adjustable mirror shard inside each section
+      const shardRef = state.shards[i % state.shards.length];
+      const shardTilt = isMain
+        ? (shardRef ? shardRef.angle * 0.5 : 0) + state.lensAngleOffset * 0.6
+        : state.lensAngleOffset * 0.4;
+      const isHighlighted = isMain && state.selectedShardIndex === (i % state.shards.length);
+
+      ctx.save();
+      ctx.translate(radius * 0.5, 0);
+      ctx.rotate(shardTilt);
+      ctx.globalAlpha = isHighlighted ? 0.98 : 0.78 * intensity;
+      ctx.fillStyle = isHighlighted ? "#fef08a" : "rgba(224, 242, 254, 0.85)";
+      ctx.strokeStyle = isHighlighted ? "#ffffff" : "rgba(103, 232, 249, 0.9)";
+      ctx.lineWidth = isHighlighted ? 1.8 : 1;
+
+      const ms = radius * 0.085;
+      ctx.beginPath();
+      ctx.moveTo(-ms, 0);
+      ctx.lineTo(0, -ms * 0.45);
+      ctx.lineTo(ms, 0);
+      ctx.lineTo(0, ms * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 5. Radial gothic lead mullion dividing sections
+      ctx.strokeStyle = "#161327";
+      ctx.lineWidth = Math.max(1.5, radius * 0.024);
+      ctx.beginPath();
+      ctx.moveTo(radius * 0.14, 0);
+      ctx.lineTo(radius * 0.96, 0);
+      ctx.stroke();
+
       ctx.restore();
     }
 
-    // Gothic lead tracery rings
+    // Concentric gothic lead tracery rings
     ctx.strokeStyle = "#161327";
-    ctx.lineWidth = Math.max(2, radius * 0.035);
-    for (const frac of [0.96, 0.72, 0.42, 0.16]) {
+    ctx.lineWidth = Math.max(2, radius * 0.032);
+    for (const frac of [0.96, 0.72, 0.36, 0.17]) {
       ctx.beginPath();
       ctx.arc(0, 0, radius * frac, 0, Math.PI * 2);
       ctx.stroke();
     }
 
+    // Inner star/polygon lattice
+    ctx.save();
+    ctx.rotate(-t * 0.2);
+    ctx.strokeStyle = `rgba(253, 230, 138, ${0.42 * intensity})`;
+    ctx.lineWidth = Math.max(1, radius * 0.015);
+    ctx.beginPath();
+    for (let i = 0; i <= petals; i++) {
+      const a = (i / petals) * Math.PI * 2;
+      const rr = i % 2 === 0 ? radius * 0.34 : radius * 0.2;
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
     // Stone bezel highlight
-    ctx.strokeStyle = "rgba(180, 175, 235, 0.32)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(180, 175, 235, 0.38)";
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.stroke();
 
     // Central luminous oculus
     const core = ctx.createRadialGradient(0, 0, 1, 0, 0, radius * 0.18);
-    core.addColorStop(0, "rgba(255, 248, 220, 0.95)");
-    core.addColorStop(0.5, "rgba(251, 191, 36, 0.55)");
+    core.addColorStop(0, "rgba(255, 248, 220, 0.96)");
+    core.addColorStop(0.5, "rgba(251, 191, 36, 0.58)");
     core.addColorStop(1, "rgba(168, 85, 247, 0)");
     ctx.fillStyle = core;
     ctx.beginPath();
     ctx.arc(0, 0, radius * 0.18, 0, Math.PI * 2);
     ctx.fill();
-
-    // Expanding bolometer scan pulses
-    for (const p of state.scanPulses) {
-      ctx.strokeStyle = `rgba(103, 232, 249, ${Math.max(p.alpha, 0)})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
-      ctx.stroke();
-    }
 
     ctx.restore();
   }
