@@ -48,14 +48,39 @@
 
           <!-- Instructions View -->
           <section class="menu-panel hidden" id="instructionsPanel">
-            <h3 class="panel-title">Instructions</h3>
-            <ul class="instruction-list">
-              <li>Move your pointer across the dark chamber to sweep the bolometer aperture.</li>
-              <li>Listen and watch for faint ember wisps near pillars, alcoves, and floor runes.</li>
-              <li>Hover close to hidden heat sources to bloom their thermal signature and raise <strong>ENERGY</strong>.</li>
-              <li>Press <kbd>Space</kbd> to pause or resume the simulation.</li>
-              <li>Press <kbd>Esc</kbd> during play to return to this menu.</li>
-            </ul>
+            <p class="eyebrow">Field Manual</p>
+            <h3 class="panel-title">Symmetry-Shard Bolometer</h3>
+            <p class="guide-lead">
+              Channel stained-glass light through radial crystal shards to sweep the dark chamber and expose concealed thermal anomalies.
+            </p>
+
+            <div class="guide-grid">
+              <div class="guide-card">
+                <h4>1. Aim Mirrors</h4>
+                <p>Sweep the aperture with your mouse to aim the symmetry beam across pillars, alcoves, and floor runes.</p>
+              </div>
+              <div class="guide-card">
+                <h4>2. Adjust Angles</h4>
+                <p>Rotate shard facets with the scroll wheel or <kbd>Q</kbd> / <kbd>E</kbd> (or <kbd>A</kbd> / <kbd>D</kbd>) to align reflected beams.</p>
+              </div>
+              <div class="guide-card">
+                <h4>3. Detect Heat Sources</h4>
+                <p>Watch for faint amber embers and rising <strong>ENERGY</strong> readings to pinpoint hidden thermal vents.</p>
+              </div>
+              <div class="guide-card">
+                <h4>4. Complete Objectives</h4>
+                <p>Hold the focused beam on each heat source until its thermal ring blooms to unlock the chamber.</p>
+              </div>
+            </div>
+
+            <div class="controls-table" aria-label="Keyboard and mouse controls">
+              <div class="ctrl-row"><span><kbd>Mouse Move</kbd></span><span>Aim bolometer aperture</span></div>
+              <div class="ctrl-row"><span><kbd>Scroll</kbd> / <kbd>Q</kbd> <kbd>E</kbd></span><span>Adjust mirror shard angle</span></div>
+              <div class="ctrl-row"><span><kbd>Left Click</kbd></span><span>Focus / lock thermal scan</span></div>
+              <div class="ctrl-row"><span><kbd>Space</kbd></span><span>Pause / resume simulation</span></div>
+              <div class="ctrl-row"><span><kbd>Esc</kbd></span><span>Return to main menu</span></div>
+            </div>
+
             <button class="glass-btn" id="instructionsBackBtn" type="button">Back to Menu</button>
           </section>
 
