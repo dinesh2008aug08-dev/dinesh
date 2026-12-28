@@ -111,9 +111,32 @@
     initHeatSourcesForLevel(state.levelIndex);
   }
 
+  function createShardsForLevel(levelIndex) {
+    const count = levelIndex === 0 ? 4 : 8;
+    const rx = levelIndex === 0 ? 210 : 250;
+    const ry = levelIndex === 0 ? 128 : 148;
+    const hues = [190, 275, 42, 320, 175, 255, 28, 210];
+    return Array.from({ length: count }, (_, i) => {
+      const angle = (i / count) * Math.PI * 2 + (levelIndex === 0 ? Math.PI / 4 : Math.PI / 8);
+      return {
+        baseX: CENTER_X + Math.cos(angle) * rx,
+        baseY: CENTER_Y + 48 + Math.sin(angle) * ry,
+        size: 16 + (i % 2) * 6,
+        phase: i * 0.85,
+        angle,
+        targetAngle: angle,
+        hue: hues[i % hues.length],
+        aligned: false,
+      };
+    });
+  }
+
   function initHeatSourcesForLevel(levelIndex) {
+    state.shards = createShardsForLevel(levelIndex);
+    state.selectedShardIndex = -1;
+
     if (levelIndex === 0) {
-      // Level 1: Guided starter stage with 1 central heat source
+      // Level 1: Calm guided tutorial stage with 1 central heat source
       state.heatSources = [
         { x: CENTER_X, y: 495, radius: 115, reveal: 0, baseIntensity: 1.0, label: "Core Conduit" },
       ];
@@ -125,12 +148,9 @@
       ];
     }
 
-    // Introduce misaligned symmetry axes (stronger offset on Level 2)
-    const maxOffset = levelIndex === 0 ? 0.55 : 1.05;
+    // Introduce misaligned symmetry axes (gentler offset on Level 1 tutorial)
+    const maxOffset = levelIndex === 0 ? 0.48 : 1.05;
     state.shards.forEach((s, i) => {
-      if (typeof s.targetAngle !== "number") {
-        s.targetAngle = s.angle;
-      }
       const sign = i % 2 === 0 ? 1 : -1;
       const spread = 0.45 + ((i * 37) % 10) / 18;
       s.angle = s.targetAngle + sign * maxOffset * spread;
@@ -1229,6 +1249,50 @@
   }
 
   /**
+   * Draw calm, step-by-step visual instructions during Level 1 (no time pressure).
+   */
+  function drawTutorialGuide() {
+    if (state.mode !== "playing" || state.levelIndex !== 0) return;
+
+    const core = state.heatSources[0];
+    const detected = core && core.reveal >= 0.85;
+    const anySelected = state.selectedShardIndex >= 0;
+
+    let stepText = "Step 1 of 3 — Click a crystal shard (or press Tab) to select it.";
+    if (detected) {
+      stepText = "Tutorial complete! Core Conduit detected — Level II is now unlocked.";
+    } else if (anySelected && state.symmetryAlignment < 80) {
+      stepText = "Step 2 of 3 — Rotate the shard (Q / E or Scroll) to align its dashed axis.";
+    } else if (anySelected) {
+      stepText = "Step 3 of 3 — Sweep the beam or pointer over the Core Conduit below.";
+    }
+
+    ctx.save();
+    ctx.font = "500 12.5px system-ui, sans-serif";
+    const tw = ctx.measureText(stepText).width;
+    const bw = tw + 34;
+    const bh = 32;
+    const bx = CENTER_X - bw / 2;
+    const by = GAME_HEIGHT - 50;
+
+    ctx.fillStyle = "rgba(8, 12, 28, 0.82)";
+    ctx.strokeStyle = detected
+      ? "rgba(110, 231, 183, 0.78)"
+      : "rgba(165, 180, 252, 0.48)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = detected ? "#6ee7b7" : "#e0e7ff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(stepText, CENTER_X, by + bh / 2);
+    ctx.restore();
+  }
+
+  /**
    * Render a single frame.
    */
   function render() {
@@ -1246,6 +1310,7 @@
     drawShards();
     drawMotesAndEmbers();
     drawReticle();
+    drawTutorialGuide();
 
     // Update HUD readouts
     energyEl.textContent = state.energy.toFixed(2);
