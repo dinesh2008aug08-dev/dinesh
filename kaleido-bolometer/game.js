@@ -225,6 +225,36 @@
       if (p.alpha <= 0) state.scanPulses.splice(i, 1);
     }
 
+    // Check beam-to-heat-source alignment boost
+    for (const src of state.heatSources) {
+      let beamHit = false;
+      const shardsToCheck =
+        state.selectedShardIndex >= 0
+          ? [state.shards[state.selectedShardIndex]]
+          : state.shards;
+      for (const s of shardsToCheck) {
+        if (!s) continue;
+        const bob = Math.sin(state.time * 1.6 + s.phase) * 9;
+        const sx = s.baseX;
+        const sy = s.baseY + bob;
+        const dx = Math.cos(s.angle);
+        const dy = Math.sin(s.angle);
+        const toX = src.x - sx;
+        const toY = src.y - sy;
+        const proj = toX * dx + toY * dy;
+        if (proj > 0 && proj < 520) {
+          const perpDist = Math.abs(toX * dy - toY * dx);
+          if (perpDist < src.radius * 0.62) {
+            beamHit = true;
+            break;
+          }
+        }
+      }
+      if (beamHit) {
+        src.reveal = Math.min(1, src.reveal + dt * 0.55);
+      }
+    }
+
     // Drift dust motes
     for (const m of state.motes) {
       m.x += m.vx * dt + Math.sin(state.time * 0.8 + m.phase) * 5 * dt;
@@ -896,6 +926,143 @@
   }
 
   /**
+   * Draw scanning beams redirected by the symmetry shards, plus a live angle readout.
+   */
+  function drawScanningBeams() {
+    if (state.mode !== "playing") return;
+
+    const lensX = CENTER_X;
+    const lensY = CENTER_Y + 48;
+    const shardsToDraw =
+      state.selectedShardIndex >= 0
+        ? [state.shards[state.selectedShardIndex]]
+        : state.shards;
+
+    ctx.save();
+    for (const s of shardsToDraw) {
+      if (!s) continue;
+      const isSelected = state.shards[state.selectedShardIndex] === s;
+      const bob = Math.sin(state.time * 1.6 + s.phase) * 9;
+      const sx = s.baseX;
+      const sy = s.baseY + bob;
+
+      // 1. Incident beam from central bolometer lens to shard
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.strokeStyle = isSelected
+        ? "rgba(103, 232, 249, 0.75)"
+        : "rgba(103, 232, 249, 0.14)";
+      ctx.lineWidth = isSelected ? 2.6 : 1.1;
+      ctx.beginPath();
+      ctx.moveTo(lensX, lensY);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. Redirected scanning beam along shard angle
+      const dirX = Math.cos(s.angle);
+      const dirY = Math.sin(s.angle);
+      let beamLen = isSelected ? 420 : 190;
+      let hitSource = null;
+
+      for (const src of state.heatSources) {
+        const toX = src.x - sx;
+        const toY = src.y - sy;
+        const proj = toX * dirX + toY * dirY;
+        if (proj > 0 && proj < beamLen) {
+          const perpDist = Math.abs(toX * dirY - toY * dirX);
+          if (perpDist < src.radius * 0.62) {
+            beamLen = proj;
+            hitSource = src;
+          }
+        }
+      }
+
+      const ex = sx + dirX * beamLen;
+      const ey = sy + dirY * beamLen;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const beamGrad = ctx.createLinearGradient(sx, sy, ex, ey);
+      if (hitSource) {
+        beamGrad.addColorStop(0, "rgba(253, 230, 138, 0.92)");
+        beamGrad.addColorStop(1, "rgba(255, 132, 56, 0.85)");
+      } else {
+        beamGrad.addColorStop(0, isSelected ? "rgba(103, 232, 249, 0.9)" : "rgba(103, 232, 249, 0.25)");
+        beamGrad.addColorStop(1, "rgba(168, 85, 247, 0)");
+      }
+
+      ctx.strokeStyle = beamGrad;
+      ctx.lineWidth = isSelected ? 4 : 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      // Directional arrowhead tip
+      if (isSelected) {
+        ctx.fillStyle = hitSource ? "#fde68a" : "#67e8f9";
+        ctx.translate(ex, ey);
+        ctx.rotate(s.angle);
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-6, -5);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-6, 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Hit flare on heat source
+      if (hitSource) {
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        const flare = ctx.createRadialGradient(ex, ey, 2, ex, ey, 28);
+        flare.addColorStop(0, "rgba(255, 245, 200, 0.95)");
+        flare.addColorStop(1, "rgba(255, 108, 48, 0)");
+        ctx.fillStyle = flare;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3. Visual shard angle readout pill (only for selected shard)
+      if (isSelected) {
+        const deg = (((s.angle * 180) / Math.PI) % 360 + 360) % 360;
+        const label = `${Math.round(deg)}°`;
+        ctx.save();
+        ctx.translate(sx, sy);
+
+        // Mini angle arc
+        ctx.strokeStyle = "rgba(253, 230, 138, 0.65)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, s.size * 2.15, 0, s.angle, s.angle < 0);
+        ctx.stroke();
+
+        // Readout badge
+        ctx.fillStyle = "rgba(10, 12, 28, 0.85)";
+        ctx.strokeStyle = "rgba(253, 230, 138, 0.7)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(18, -s.size * 1.9, 44, 20, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#fde68a";
+        ctx.font = "600 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, 40, -s.size * 1.9 + 10);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
    * Render a single frame.
    */
   function render() {
@@ -907,6 +1074,7 @@
     drawFloor();
     drawPillars();
     drawHeatSources();
+    drawScanningBeams();
     drawBolometerLens();
     drawShards();
     drawMotesAndEmbers();
