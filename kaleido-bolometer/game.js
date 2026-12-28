@@ -21,18 +21,25 @@
   const levelSelectPanel = document.getElementById("levelSelectPanel");
   const exitPanel = document.getElementById("exitPanel");
   const selectedLevelLabel = document.getElementById("selectedLevelLabel");
-  const levelCards = document.querySelectorAll(".level-card");
+  const levelCard0 = document.getElementById("levelCard0");
+  const levelCard1 = document.getElementById("levelCard1");
+  const levelStatus0 = document.getElementById("levelStatus0");
+  const levelStatus1 = document.getElementById("levelStatus1");
+  const levelHint = document.getElementById("levelHint");
+  const levelCards = [levelCard0, levelCard1];
+
+  const STORAGE_KEY = "kaleido_bolometer_level1_done";
 
   const LEVELS = [
-    { name: "I. Rose Nave", heatCount: 5 },
-    { name: "II. Prism Vault", heatCount: 6 },
-    { name: "III. Ember Sanctum", heatCount: 7 },
+    { name: "I. Rose Nave", subtitle: "Guided Starter Stage" },
+    { name: "II. Twin Sanctum", subtitle: "Dual-Target Challenge" },
   ];
 
   // Game state
   const state = {
     mode: "menu", // "menu" | "playing"
     levelIndex: 0,
+    level1Completed: localStorage.getItem(STORAGE_KEY) === "true",
     running: true,
     time: 0,
     lastTimestamp: 0,
@@ -49,6 +56,30 @@
     embers: [],
   };
 
+  function syncLevelSelectUI() {
+    if (state.level1Completed) {
+      levelStatus0.textContent = "Completed";
+      levelStatus0.classList.add("completed");
+      levelCard1.disabled = false;
+      levelCard1.setAttribute("aria-disabled", "false");
+      levelCard1.classList.remove("locked");
+      levelStatus1.textContent = "Unlocked";
+      levelStatus1.classList.add("unlocked");
+      levelHint.textContent = "Both chambers are unlocked. Choose your challenge.";
+    } else {
+      levelStatus0.textContent = "Available";
+      levelStatus0.classList.remove("completed");
+      levelCard1.disabled = true;
+      levelCard1.setAttribute("aria-disabled", "true");
+      levelCard1.classList.add("locked");
+      levelStatus1.textContent = "Locked";
+      levelStatus1.classList.remove("unlocked");
+      levelHint.textContent = "Complete Level I to unlock the dual-target challenge.";
+    }
+    selectedLevelLabel.textContent = LEVELS[state.levelIndex].name;
+    levelCards.forEach((c, i) => c.classList.toggle("active", i === state.levelIndex));
+  }
+
   /**
    * Switch which stained-glass panel is shown inside the menu overlay.
    */
@@ -61,10 +92,14 @@
   function openMenu() {
     state.mode = "menu";
     menuOverlay.classList.remove("hidden");
+    syncLevelSelectUI();
     showMenuPanel(mainMenuPanel);
   }
 
   function startGame() {
+    if (state.levelIndex === 1 && !state.level1Completed) {
+      state.levelIndex = 0;
+    }
     state.mode = "playing";
     state.running = true;
     menuOverlay.classList.add("hidden");
@@ -72,17 +107,18 @@
   }
 
   function initHeatSourcesForLevel(levelIndex) {
-    const allSources = [
-      { x: 185, y: 470, radius: 95, reveal: 0, baseIntensity: 0.92, label: "West Brazier" },
-      { x: 775, y: 475, radius: 95, reveal: 0, baseIntensity: 0.88, label: "East Vent" },
-      { x: 318, y: 270, radius: 82, reveal: 0, baseIntensity: 0.78, label: "Left Alcove" },
-      { x: 642, y: 268, radius: 82, reveal: 0, baseIntensity: 0.8, label: "Right Alcove" },
-      { x: CENTER_X, y: 515, radius: 105, reveal: 0, baseIntensity: 1.0, label: "Core Conduit" },
-      { x: 480, y: 310, radius: 78, reveal: 0, baseIntensity: 0.85, label: "Nave Oculus" },
-      { x: 255, y: 365, radius: 80, reveal: 0, baseIntensity: 0.82, label: "Crypt Flue" },
-    ];
-    const count = LEVELS[levelIndex]?.heatCount ?? 5;
-    state.heatSources = allSources.slice(0, count).map((s) => ({ ...s }));
+    if (levelIndex === 0) {
+      // Level 1: Guided starter stage with 1 central heat source
+      state.heatSources = [
+        { x: CENTER_X, y: 495, radius: 115, reveal: 0, baseIntensity: 1.0, label: "Core Conduit" },
+      ];
+    } else {
+      // Level 2: Complex dual-target challenge
+      state.heatSources = [
+        { x: 205, y: 470, radius: 92, reveal: 0, baseIntensity: 0.92, label: "West Brazier" },
+        { x: 755, y: 470, radius: 92, reveal: 0, baseIntensity: 0.92, label: "East Vent" },
+      ];
+    }
   }
 
   /**
@@ -174,6 +210,18 @@
 
       const signal = proximity * src.baseIntensity;
       if (signal > peakSignal) peakSignal = signal;
+
+      // Mark Level 1 complete when its guided heat source is strongly revealed during play
+      if (
+        state.mode === "playing" &&
+        state.levelIndex === 0 &&
+        !state.level1Completed &&
+        src.reveal > 0.85
+      ) {
+        state.level1Completed = true;
+        localStorage.setItem(STORAGE_KEY, "true");
+        syncLevelSelectUI();
+      }
 
       // Occasional ambient ember even when hidden; more when revealed
       const spawnChance = (0.015 + src.reveal * 0.14) * dt * 60;
@@ -746,9 +794,9 @@
   levelCards.forEach((card) => {
     card.addEventListener("click", () => {
       const idx = Number(card.dataset.level);
+      if (idx === 1 && !state.level1Completed) return;
       state.levelIndex = idx;
-      selectedLevelLabel.textContent = LEVELS[idx].name;
-      levelCards.forEach((c) => c.classList.toggle("active", c === card));
+      syncLevelSelectUI();
       initHeatSourcesForLevel(idx);
     });
   });
@@ -756,5 +804,6 @@
   // Boot
   configureCanvas();
   initWorld();
+  syncLevelSelectUI();
   requestAnimationFrame(loop);
 })();

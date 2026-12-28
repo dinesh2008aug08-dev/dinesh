@@ -86,24 +86,25 @@
 
           <!-- Level Selection View -->
           <section class="menu-panel hidden" id="levelSelectPanel">
+            <p class="eyebrow">Select Chamber</p>
             <h3 class="panel-title">Level Selection</h3>
             <div class="level-grid">
-              <button class="level-card active" data-level="0" type="button">
+              <button class="level-card active" id="levelCard0" data-level="0" type="button">
                 <span class="level-roman">I</span>
                 <span class="level-name">Rose Nave</span>
-                <span class="level-meta">5 Heat Sources</span>
+                <span class="level-desc">Guided Starter Stage</span>
+                <span class="level-meta">1 Guided Target</span>
+                <span class="level-status unlocked" id="levelStatus0">Available</span>
               </button>
-              <button class="level-card" data-level="1" type="button">
+              <button class="level-card locked" id="levelCard1" data-level="1" type="button" disabled aria-disabled="true">
                 <span class="level-roman">II</span>
-                <span class="level-name">Prism Vault</span>
-                <span class="level-meta">6 Heat Sources</span>
-              </button>
-              <button class="level-card" data-level="2" type="button">
-                <span class="level-roman">III</span>
-                <span class="level-name">Ember Sanctum</span>
-                <span class="level-meta">7 Heat Sources</span>
+                <span class="level-name">Twin Sanctum</span>
+                <span class="level-desc">Dual-Target Challenge</span>
+                <span class="level-meta">2 Hidden Targets</span>
+                <span class="level-status" id="levelStatus1">Locked</span>
               </button>
             </div>
+            <p class="menu-subtitle" id="levelHint">Complete Level I to unlock the dual-target challenge.</p>
             <button class="glass-btn" id="levelSelectBackBtn" type="button">Back to Menu</button>
           </section>
 
