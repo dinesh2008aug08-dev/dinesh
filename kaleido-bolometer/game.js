@@ -1293,6 +1293,98 @@
   }
 
   /**
+   * Draw Level 2's split lanes, central walkway patrol area, and dual-target HUD.
+   */
+  function drawLevel2Challenge() {
+    if (state.mode !== "playing" || state.levelIndex !== 1) return;
+
+    const laneLeftX = 205;
+    const laneRightX = 755;
+    const walkwayX = CENTER_X - 72;
+    const walkwayW = 144;
+
+    ctx.save();
+
+    // Split lane floor markers (left & right safe channels)
+    ctx.strokeStyle = "rgba(103, 232, 249, 0.22)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(laneLeftX, 405);
+    ctx.lineTo(laneLeftX, GAME_HEIGHT);
+    ctx.moveTo(laneRightX, 405);
+    ctx.lineTo(laneRightX, GAME_HEIGHT);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Central forbidden walkway corridor
+    ctx.fillStyle = "rgba(244, 63, 94, 0.08)";
+    ctx.fillRect(walkwayX, 405, walkwayW, GAME_HEIGHT - 405);
+    ctx.strokeStyle = "rgba(251, 113, 133, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(walkwayX, 405, walkwayW, GAME_HEIGHT - 405);
+
+    // Sweeping patrol scanner inside the central walkway
+    const patrolY = 425 + (0.5 + 0.5 * Math.sin(state.time * 1.45)) * (GAME_HEIGHT - 460);
+    const patrolGrad = ctx.createLinearGradient(walkwayX, patrolY - 18, walkwayX, patrolY + 18);
+    patrolGrad.addColorStop(0, "rgba(244, 63, 94, 0)");
+    patrolGrad.addColorStop(0.5, "rgba(244, 63, 94, 0.52)");
+    patrolGrad.addColorStop(1, "rgba(244, 63, 94, 0)");
+    ctx.fillStyle = patrolGrad;
+    ctx.fillRect(walkwayX, patrolY - 18, walkwayW, 36);
+
+    ctx.strokeStyle = "rgba(253, 164, 175, 0.9)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(walkwayX, patrolY);
+    ctx.lineTo(walkwayX + walkwayW, patrolY);
+    ctx.stroke();
+
+    // Check if player's aiming reticle enters the active patrol sweep
+    const inWalkway =
+      state.pointer.active &&
+      state.pointer.x >= walkwayX &&
+      state.pointer.x <= walkwayX + walkwayW &&
+      Math.abs(state.pointer.y - patrolY) <= 22;
+
+    if (inWalkway) {
+      ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
+      ctx.fillRect(walkwayX, 405, walkwayW, GAME_HEIGHT - 405);
+    }
+
+    // Label for central walkway
+    ctx.fillStyle = inWalkway ? "#fecdd3" : "rgba(253, 164, 175, 0.72)";
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(inWalkway ? "PATROL ALERT!" : "PATROL WALKWAY — AVOID", CENTER_X, 420);
+
+    // Compact dual-target counter pill in top-right of canvas
+    const detectedCount = state.heatSources.filter((s) => s.reveal >= 0.85).length;
+    const totalCount = state.heatSources.length;
+    const allDone = detectedCount >= totalCount && totalCount > 0;
+
+    ctx.fillStyle = "rgba(8, 10, 24, 0.78)";
+    ctx.strokeStyle = allDone ? "rgba(110, 231, 183, 0.85)" : "rgba(251, 191, 36, 0.55)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(GAME_WIDTH - 178, 16, 160, 26, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = allDone ? "#6ee7b7" : "#fde68a";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      allDone ? `ALL TARGETS FOUND!` : `TARGETS: ${detectedCount} / ${totalCount}`,
+      GAME_WIDTH - 30,
+      29
+    );
+
+    ctx.restore();
+  }
+
+  /**
    * Render a single frame.
    */
   function render() {
@@ -1303,6 +1395,7 @@
     drawLightShafts();
     drawFloor();
     drawPillars();
+    drawLevel2Challenge();
     drawHeatSources();
     drawSymmetryAxes();
     drawScanningBeams();
