@@ -54,6 +54,10 @@
     shards: [],
     heatSources: [],
     embers: [],
+    selectedShardIndex: -1,
+    lensAngleOffset: 0,
+    scanPulses: [],
+    keys: new Set(),
   };
 
   function syncLevelSelectUI() {
@@ -185,6 +189,42 @@
   function update(dt) {
     state.time += dt;
 
+    // Keyboard aiming cursor movement (Arrow keys / WASD)
+    if (state.mode === "playing") {
+      const moveSpeed = 340;
+      let mx = 0;
+      let my = 0;
+      if (state.keys.has("ArrowLeft") || state.keys.has("KeyA")) mx -= 1;
+      if (state.keys.has("ArrowRight") || state.keys.has("KeyD")) mx += 1;
+      if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) my -= 1;
+      if (state.keys.has("ArrowDown") || state.keys.has("KeyS")) my += 1;
+
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        state.pointer.x = Math.max(20, Math.min(GAME_WIDTH - 20, state.pointer.x + (mx / len) * moveSpeed * dt));
+        state.pointer.y = Math.max(20, Math.min(GAME_HEIGHT - 20, state.pointer.y + (my / len) * moveSpeed * dt));
+        state.pointer.active = true;
+      }
+
+      // Keyboard angle adjustment (Q / E)
+      const rotateDir = (state.keys.has("KeyE") ? 1 : 0) - (state.keys.has("KeyQ") ? 1 : 0);
+      if (rotateDir !== 0) {
+        if (state.selectedShardIndex >= 0 && state.shards[state.selectedShardIndex]) {
+          state.shards[state.selectedShardIndex].angle += rotateDir * 2.1 * dt;
+        } else {
+          state.lensAngleOffset += rotateDir * 1.8 * dt;
+        }
+      }
+    }
+
+    // Update expanding bolometer scan pulses
+    for (let i = state.scanPulses.length - 1; i >= 0; i--) {
+      const p = state.scanPulses[i];
+      p.radius += 340 * dt;
+      p.alpha -= 0.75 * dt;
+      if (p.alpha <= 0) state.scanPulses.splice(i, 1);
+    }
+
     // Drift dust motes
     for (const m of state.motes) {
       m.x += m.vx * dt + Math.sin(state.time * 0.8 + m.phase) * 5 * dt;
@@ -300,6 +340,15 @@
       ctx.lineTo(820, y);
       ctx.stroke();
     }
+    // Expanding bolometer scan pulses
+    for (const p of state.scanPulses) {
+      ctx.strokeStyle = `rgba(103, 232, 249, ${Math.max(p.alpha, 0)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
@@ -386,6 +435,15 @@
     ctx.arc(0, 0, radius * 0.18, 0, Math.PI * 2);
     ctx.fill();
 
+    // Expanding bolometer scan pulses
+    for (const p of state.scanPulses) {
+      ctx.strokeStyle = `rgba(103, 232, 249, ${Math.max(p.alpha, 0)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
@@ -416,6 +474,15 @@
       ctx.lineTo(s.botX - s.botW / 2, GAME_HEIGHT);
       ctx.closePath();
       ctx.fill();
+    }
+
+    // Expanding bolometer scan pulses
+    for (const p of state.scanPulses) {
+      ctx.strokeStyle = `rgba(103, 232, 249, ${Math.max(p.alpha, 0)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -470,6 +537,15 @@
       ctx.lineTo(Math.cos(a) * 320, Math.sin(a) * 320);
       ctx.strokeStyle = "rgba(167, 139, 250, 0.12)";
       ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Expanding bolometer scan pulses
+    for (const p of state.scanPulses) {
+      ctx.strokeStyle = `rgba(103, 232, 249, ${Math.max(p.alpha, 0)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -551,31 +627,58 @@
    * Draw glowing floating symmetry shards around the chamber.
    */
   function drawShards() {
-    for (const s of state.shards) {
+    for (let i = 0; i < state.shards.length; i++) {
+      const s = state.shards[i];
+      const isSelected = i === state.selectedShardIndex;
       const bob = Math.sin(state.time * 1.6 + s.phase) * 9;
       const x = s.baseX;
       const y = s.baseY + bob;
-      const tilt = Math.sin(state.time * 0.9 + s.phase) * 0.18;
+      const tilt = isSelected
+        ? s.angle
+        : Math.sin(state.time * 0.9 + s.phase) * 0.18 + s.angle * 0.15;
+
+      // Energy tether beam from selected shard to central bolometer lens
+      if (isSelected) {
+        ctx.save();
+        ctx.strokeStyle = `hsla(${s.hue}, 100%, 78%, 0.55)`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(CENTER_X, CENTER_Y + 48);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
 
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(tilt);
 
+      // Selection ring
+      if (isSelected) {
+        ctx.strokeStyle = `rgba(253, 230, 138, ${0.7 + 0.3 * Math.sin(state.time * 6)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, s.size * 1.75, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       // Soft outer halo
-      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, s.size * 2.1);
-      glow.addColorStop(0, `hsla(${s.hue}, 95%, 72%, 0.42)`);
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, s.size * (isSelected ? 2.6 : 2.1));
+      glow.addColorStop(0, `hsla(${s.hue}, 95%, 72%, ${isSelected ? 0.65 : 0.42})`);
       glow.addColorStop(1, `hsla(${s.hue}, 95%, 60%, 0)`);
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, s.size * 2.1, 0, Math.PI * 2);
+      ctx.arc(0, 0, s.size * (isSelected ? 2.6 : 2.1), 0, Math.PI * 2);
       ctx.fill();
 
       // Faceted crystal body
       const w = s.size * 0.58;
       const h = s.size * 1.35;
       ctx.fillStyle = `hsla(${s.hue}, 88%, 68%, 0.72)`;
-      ctx.strokeStyle = `hsla(${s.hue}, 100%, 88%, 0.95)`;
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = isSelected ? "#fef08a" : `hsla(${s.hue}, 100%, 88%, 0.95)`;
+      ctx.lineWidth = isSelected ? 2 : 1.4;
 
       ctx.beginPath();
       ctx.moveTo(0, -h);
@@ -619,6 +722,15 @@
       ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Expanding bolometer scan pulses
+    for (const p of state.scanPulses) {
+      ctx.strokeStyle = `rgba(103, 232, 249, ${Math.max(p.alpha, 0)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
@@ -634,7 +746,7 @@
 
     for (let i = 0; i < SYMMETRY_SEGMENTS; i++) {
       ctx.save();
-      ctx.rotate((i / SYMMETRY_SEGMENTS) * Math.PI * 2 + t * 0.16);
+      ctx.rotate((i / SYMMETRY_SEGMENTS) * Math.PI * 2 + t * 0.16 + state.lensAngleOffset);
 
       const pulse = 1 + 0.1 * Math.sin(t * 2.2 + i * 0.5);
       const hue = (baseHue + i * (360 / SYMMETRY_SEGMENTS)) % 360;
@@ -664,6 +776,15 @@
     ctx.beginPath();
     ctx.arc(0, 0, 28, 0, Math.PI * 2);
     ctx.fill();
+
+    // Expanding bolometer scan pulses
+    for (const p of state.scanPulses) {
+      ctx.strokeStyle = `rgba(103, 232, 249, ${Math.max(p.alpha, 0)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -700,6 +821,15 @@
     ctx.moveTo(0, 10);
     ctx.lineTo(0, 26);
     ctx.stroke();
+
+    // Expanding bolometer scan pulses
+    for (const p of state.scanPulses) {
+      ctx.strokeStyle = `rgba(103, 232, 249, ${Math.max(p.alpha, 0)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -751,16 +881,77 @@
     requestAnimationFrame(loop);
   }
 
+  function triggerBolometerPulse() {
+    state.scanPulses.push({ radius: 28, alpha: 0.9 });
+    // Gently boost reveal of nearby hidden heat sources
+    for (const src of state.heatSources) {
+      src.reveal = Math.min(1, src.reveal + 0.28);
+    }
+  }
+
+  function handleCanvasClick(event) {
+    if (state.mode !== "playing") return;
+    updatePointer(event);
+    const { x, y } = state.pointer;
+
+    // 1. Check if clicking a symmetry shard
+    let hitIndex = -1;
+    for (let i = 0; i < state.shards.length; i++) {
+      const s = state.shards[i];
+      const bob = Math.sin(state.time * 1.6 + s.phase) * 9;
+      if (Math.hypot(x - s.baseX, y - (s.baseY + bob)) <= s.size * 1.9) {
+        hitIndex = i;
+        break;
+      }
+    }
+
+    if (hitIndex >= 0) {
+      state.selectedShardIndex = hitIndex === state.selectedShardIndex ? -1 : hitIndex;
+      return;
+    }
+
+    // 2. Check if clicking the central bolometer lens device
+    if (Math.hypot(x - CENTER_X, y - (CENTER_Y + 48)) <= 92) {
+      triggerBolometerPulse();
+      return;
+    }
+
+    // 3. Otherwise trigger a focused scan pulse and deselect shard
+    state.selectedShardIndex = -1;
+    triggerBolometerPulse();
+  }
+
   // Event listeners
   window.addEventListener("resize", configureCanvas);
   canvas.addEventListener("pointermove", updatePointer);
+  canvas.addEventListener("click", handleCanvasClick);
+  canvas.addEventListener("wheel", (event) => {
+    if (state.mode !== "playing") return;
+    event.preventDefault();
+    const delta = Math.sign(event.deltaY) * 0.18;
+    if (state.selectedShardIndex >= 0 && state.shards[state.selectedShardIndex]) {
+      state.shards[state.selectedShardIndex].angle += delta;
+    } else {
+      state.lensAngleOffset += delta;
+    }
+  }, { passive: false });
   canvas.addEventListener("pointerleave", () => {
     state.pointer.active = false;
   });
   window.addEventListener("keydown", (event) => {
+    state.keys.add(event.code);
+
     if (event.code === "Space" && state.mode === "playing") {
       event.preventDefault();
       state.running = !state.running;
+    } else if (event.code === "Tab" && state.mode === "playing") {
+      event.preventDefault();
+      state.selectedShardIndex = (state.selectedShardIndex + 1) % state.shards.length;
+    } else if ((event.code === "Enter" || event.code === "KeyF") && state.mode === "playing") {
+      event.preventDefault();
+      triggerBolometerPulse();
+    } else if (event.key >= "1" && event.key <= "8" && state.mode === "playing") {
+      state.selectedShardIndex = Number(event.key) - 1;
     } else if (event.code === "Escape") {
       if (state.mode === "playing") {
         openMenu();
@@ -768,6 +959,9 @@
         showMenuPanel(mainMenuPanel);
       }
     }
+  });
+  window.addEventListener("keyup", (event) => {
+    state.keys.delete(event.code);
   });
 
   // Menu button bindings
