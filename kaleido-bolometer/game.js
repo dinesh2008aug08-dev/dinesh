@@ -293,6 +293,9 @@
   function initHeatSourcesForLevel(levelIndex) {
     state.shards = createShardsForLevel(levelIndex);
     state.selectedShardIndex = -1;
+    state.lensAngleOffset = 0;
+    state.scanPulses = [];
+    state.embers = [];
     state.alertLevel = 0;
     state.level2Timer = 90;
     state.shiftCooldown = 15;
