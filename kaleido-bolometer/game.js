@@ -58,6 +58,8 @@
     lensAngleOffset: 0,
     symmetryAlignment: 0,
     alertLevel: 0,
+    level2Timer: 90,
+    shiftCooldown: 15,
     sentries: [
       { x: CENTER_X - 24, y: 455, dir: 1, speed: 52, status: "patrol" },
       { x: CENTER_X + 24, y: 585, dir: -1, speed: 44, status: "patrol" },
@@ -139,6 +141,9 @@
   function initHeatSourcesForLevel(levelIndex) {
     state.shards = createShardsForLevel(levelIndex);
     state.selectedShardIndex = -1;
+    state.alertLevel = 0;
+    state.level2Timer = 90;
+    state.shiftCooldown = 15;
 
     if (levelIndex === 0) {
       // Level 1: Calm guided tutorial stage with 1 central heat source
@@ -260,9 +265,24 @@
         }
       }
 
-      // Passive alert decay and sentry patrol movement
+      // Passive alert decay, stage timer, periodic symmetry shift, and sentry patrol
       state.alertLevel = Math.max(0, state.alertLevel - 11 * dt);
       if (state.levelIndex === 1) {
+        const allFound =
+          state.heatSources.length > 0 &&
+          state.heatSources.every((s) => s.reveal >= 0.85);
+        if (!allFound) {
+          state.level2Timer = Math.max(0, state.level2Timer - dt);
+          state.shiftCooldown -= dt;
+          if (state.shiftCooldown <= 0) {
+            state.shiftCooldown = 15;
+            // Gently shift target symmetry axis of one shard
+            const idx = Math.floor(Math.random() * state.shards.length);
+            if (state.shards[idx]) {
+              state.shards[idx].targetAngle += (Math.random() > 0.5 ? 1 : -1) * 0.28;
+            }
+          }
+        }
         for (const sentry of state.sentries) {
           if (state.alertLevel >= 75) sentry.status = "alert";
           else if (state.alertLevel >= 35) sentry.status = "suspicious";
@@ -1504,6 +1524,34 @@
     ctx.font = "600 10px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText(`ALERT LEVEL: ${Math.round(state.alertLevel)}%`, barX, barY - 6);
+
+    // Stage Timer & Alert Indicator pill (top-center of canvas)
+    const secs = Math.ceil(state.level2Timer);
+    const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+    const ss = String(secs % 60).padStart(2, "0");
+    const statusLabel =
+      state.alertLevel >= 75 ? "ALERT" : state.alertLevel >= 35 ? "CAUTION" : "QUIET";
+    const statusColor =
+      state.alertLevel >= 75 ? "#fb7185" : state.alertLevel >= 35 ? "#fbbf24" : "#6ee7b7";
+    const timerColor = secs <= 15 ? "#fb7185" : "#e0e7ff";
+
+    ctx.fillStyle = "rgba(8, 10, 24, 0.82)";
+    ctx.strokeStyle = secs <= 15 ? "rgba(251, 113, 133, 0.8)" : "rgba(196, 181, 253, 0.42)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(CENTER_X - 108, 16, 216, 26, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = timerColor;
+    ctx.fillText(`TIME ${mm}:${ss}`, CENTER_X - 94, 29);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = statusColor;
+    ctx.fillText(`● ${statusLabel}`, CENTER_X + 94, 29);
 
     ctx.restore();
   }
