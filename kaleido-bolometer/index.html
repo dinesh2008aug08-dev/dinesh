@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kaleido Bolometer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud">
+      <div class="brand">
+        <span class="dot" aria-hidden="true"></span>
+        <h1>Kaleido Bolometer</h1>
+      </div>
+      <div class="metrics">
+        <div class="metric">
+          <span class="label">ENERGY</span>
+          <span class="value" id="energyValue">0.00</span>
+        </div>
+        <div class="metric">
+          <span class="label">FPS</span>
+          <span class="value" id="fpsValue">60</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage">
+      <canvas id="gameCanvas" width="960" height="640" aria-label="Kaleido Bolometer game canvas">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+    </main>
+
+    <footer class="controls">
+      <span>Move pointer to steer the bolometer aperture</span>
+      <span class="sep">•</span>
+      <span>Press <kbd>Space</kbd> to pause/resume</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
